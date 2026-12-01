@@ -465,7 +465,7 @@ export function consolidarDatos(datasets) {
                 NoAsignado: pctNoAsignado
             }
         };
-        consolidadoMap.set(loteId, loteFinal);
+        consolidadoMap.set(l.Lote, loteFinal);
         return loteFinal;
     });
 
