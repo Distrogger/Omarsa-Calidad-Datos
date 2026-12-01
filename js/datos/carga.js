@@ -139,6 +139,3 @@ export async function cargarDatosDesdeArchivosLocales(fileList) {
 
     return { datasets, cargados, noEncontrados };
 }
-```[cite: 46]
-
-Si con esto aún ves datos en cero o la Página 2 vacía, pásame **`js/config.js`** y **`js/datos/consolidado.js`** para revisar cómo se unen las tablas y se arman las propiedades de cada lote.
