@@ -42,7 +42,7 @@ export const CONFIG_ARCHIVOS = {
         nombre: 'INFROMACION RECEPCION.csv',
         rutas: ['./INFROMACION RECEPCION.csv', './INFORMACION RECEPCION.csv'],
         separadorColumna: ';',
-        separadorDecimal: ',',
+        separadorDecimal: '.',
         opcional: true
     }
 };
