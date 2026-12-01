@@ -183,7 +183,7 @@ export function consolidarDatos(datasets) {
         if (!m.lbsRespaldo && lbsRec > 0) m.lbsRespaldo = lbsRec;
     });
 
-    // 2. Procesar Liquidaciones (OMIPROD)
+    // 2. Procesar Liquidaciones (OMIPROD) sin duplicar cabecera del lote
     liqRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId) return;
@@ -203,10 +203,13 @@ export function consolidarDatos(datasets) {
         const claseRaw = (getVal(row, ['Clase']) || '').toString().trim().toUpperCase();
         const mpLiq = (getVal(row, ['Materia Prima a liquidar']) || '').toString().trim().toUpperCase();
 
-        l.Libras_Recibidas += lbsRec;
-        l.Libras_Procesadas += lbsProc;
-        l.Basura += basura;
-        l.Rechazo += rechazo;
+        // Valores de cabecera por lote (se repiten en cada fila de detalle)
+        if (lbsRec > l.Libras_Recibidas) l.Libras_Recibidas = lbsRec;
+        if (lbsProc > l.Libras_Procesadas) l.Libras_Procesadas = lbsProc;
+        if (basura > l.Basura) l.Basura = basura;
+        if (rechazo > l.Rechazo) l.Rechazo = rechazo;
+
+        // Valores de detalle por talla/clase
         l.Valor_Total += valorTotal;
 
         const liqCam = (getVal(row, ['Camaronera']) || '').toString().trim();
@@ -254,7 +257,7 @@ export function consolidarDatos(datasets) {
         }
     });
 
-    // 4. Acumular Sabores (suma entero + cola y suma "Sabor otro" dentro de Combustible)
+    // 4. Acumular Sabores (entero sobre base 100%, cola en su propia columna)
     const saborAcum = new Map();
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -264,14 +267,13 @@ export function consolidarDatos(datasets) {
         const car = parseNum(getVal(row, ['Sabor caracteristico %']), decSab);
         const carCola = parseNum(getVal(row, ['Sabor caracteristico cola %']), decSab);
 
-        // Tierra entero + cola
+        // Tierra entero (sin duplicar con cola)
         const tml = leerSumaSabor(row, decSab, ['tierra', 'entero', 'muy leve']);
         const tl = leerSumaSabor(row, decSab, ['tierra', 'entero', 'leve'], ['muy leve']);
         const tf = leerSumaSabor(row, decSab, ['tierra', 'entero', 'fuerte']);
-        const tierraCola = leerSumaSabor(row, decSab, ['tierra', 'cola']);
-        const tierraTotal = tml + tl + tf + tierraCola;
+        const tierraTotal = tml + tl + tf;
 
-        // Combustible + Otro (entero + cola)
+        // Combustible + Otro entero (sin duplicar con cola)
         const cml = leerSumaSabor(row, decSab, ['combustible', 'entero', 'muy leve']) +
             leerSumaSabor(row, decSab, ['otro', 'entero', 'muy leve']);
         const cl = leerSumaSabor(row, decSab, ['combustible', 'entero', 'leve'], ['muy leve']) +
@@ -279,15 +281,16 @@ export function consolidarDatos(datasets) {
         const cf = leerSumaSabor(row, decSab, ['combustible', 'entero', 'fuerte']) +
             leerSumaSabor(row, decSab, ['otro', 'entero', 'fuerte']);
 
+        // Combustible + Otro en cola
         const combCola = leerSumaSabor(row, decSab, ['combustible', 'cola']) +
             leerSumaSabor(row, decSab, ['otro', 'cola']);
 
-        // Choclo, Gallinaza y Mangle (entero + cola)
-        const choclo = leerSumaSabor(row, decSab, ['choclo']);
-        const gallinaza = leerSumaSabor(row, decSab, ['gallinaza']);
-        const mangle = leerSumaSabor(row, decSab, ['mangle']);
+        // Choclo, Gallinaza y Mangle entero
+        const choclo = leerSumaSabor(row, decSab, ['choclo', 'entero']);
+        const gallinaza = leerSumaSabor(row, decSab, ['gallinaza', 'entero']);
+        const mangle = leerSumaSabor(row, decSab, ['mangle', 'entero']);
 
-        const combustibleTotal = cml + cl + cf + combCola;
+        const combustibleEntero = cml + cl + cf;
 
         if (!saborAcum.has(loteId)) {
             saborAcum.set(loteId, {
@@ -313,7 +316,7 @@ export function consolidarDatos(datasets) {
         acc.car += car * lbs;
         acc.carCola += carCola * lbs;
         acc.tierra += tierraTotal * lbs;
-        acc.comb += combustibleTotal * lbs;
+        acc.comb += combustibleEntero * lbs;
         acc.combCola += combCola * lbs;
         acc.choclo += choclo * lbs;
         acc.gallinaza += gallinaza * lbs;
@@ -414,7 +417,7 @@ export function consolidarDatos(datasets) {
         const sumaClasesBase = l.Clases.A + l.Clases.B + l.Clases.C + l.Clases.D;
         let clasif = 'N/A';
 
-        if (l.Sabores.combustible_pond > 0) {
+        if (l.Sabores.combustible_pond > 0 || l.Sabores.combustible_cola_pond > 0) {
             clasif = 'D';
         } else if (sumaClasesBase > 0) {
             const entries = [
