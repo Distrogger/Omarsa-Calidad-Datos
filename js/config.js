@@ -347,6 +347,3 @@ async function iniciarApp() {
     renderVista();
 }
 
-document.addEventListener('DOMContentLoaded', iniciarApp);
-```[cite: 47]
-
