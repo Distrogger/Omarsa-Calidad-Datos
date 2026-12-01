@@ -201,7 +201,7 @@ export function renderGraficaTopCombustible(canvasId, topItems, camaroneraActiva
         data: {
             labels,
             datasets: [{
-                label: 'Combustible (%)',
+                label: 'Combustible + Otro (%)',
                 data: vals,
                 backgroundColor: colors,
                 borderRadius: 4
@@ -280,43 +280,148 @@ export function renderGraficaTendenciaSabores(canvasId, tendenciaData) {
     instanciasGraficas.set(canvasId, chart);
 }
 
-export function renderGraficaDispersionEspera(canvasId, dispersionData, loteSeleccionado, onSelectLote) {
+function calcularRegresionLineal(puntos) {
+    if (!Array.isArray(puntos) || puntos.length < 2) return null;
+    let sumX = 0;
+    let sumY = 0;
+    let sumXY = 0;
+    let sumXX = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+
+    for (const p of puntos) {
+        const x = Number(p.x);
+        const y = Number(p.y);
+        if (Number.isNaN(x) || Number.isNaN(y)) continue;
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumXX += x * x;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+    }
+
+    const n = puntos.length;
+    const denom = n * sumXX - sumX * sumX;
+    if (denom === 0 || !Number.isFinite(minX) || !Number.isFinite(maxX)) return null;
+
+    const slope = (n * sumXY - sumX * sumY) / denom;
+    const intercept = (sumY - slope * sumX) / n;
+
+    return [
+        { x: minX, y: Math.max(0, slope * minX + intercept) },
+        { x: maxX, y: Math.max(0, slope * maxX + intercept) }
+    ];
+}
+
+export function renderGraficaDispersionEspera(canvasId, dispersionData, loteSeleccionado, onSelectLote, modoForzado) {
     destruirGrafica(canvasId);
     const ctx = document.getElementById(canvasId)?.getContext('2d');
     if (!ctx || !window.Chart) return;
 
-    const puntosData = dispersionData.puntos.map((p) => ({
-        x: p.x,
-        y: p.y,
-        lote: p.lote,
-        camaronera: p.camaronera
-    }));
+    const modo = modoForzado || dispersionData.metrica || 'separado';
+    const puntosBase = dispersionData.puntos || [];
+    const datasets = [];
 
-    const pointColors = puntosData.map((p) => {
-        if (!loteSeleccionado) return '#0284c7';
-        return p.lote === loteSeleccionado ? PALETA_COLORES.alertaCritica : '#94a3b8';
-    });
+    if (modo === 'fresco') {
+        const ptsFresco = puntosBase.map((p) => ({
+            x: p.x,
+            y: p.fresco !== undefined ? p.fresco : p.y,
+            lote: p.lote,
+            camaronera: p.camaronera,
+            serie: 'Fresco y Sano'
+        }));
 
-    const datasets = [
-        {
-            type: 'scatter',
-            label: dispersionData.metrica === 'fresco' ? 'Fresco y Sano (%)' : 'Flácido + Cab. Floja (%)',
-            data: puntosData,
-            backgroundColor: pointColors,
-            pointRadius: 5
-        }
-    ];
-
-    if (dispersionData.lineaTendencia && dispersionData.lineaTendencia.length === 2) {
         datasets.push({
-            type: 'line',
-            label: 'Regresión Lineal',
-            data: dispersionData.lineaTendencia,
-            borderColor: '#ef4444',
-            borderDash: [5, 5],
-            pointRadius: 0,
-            fill: false
+            type: 'scatter',
+            label: 'Fresco y Sano (%)',
+            data: ptsFresco,
+            backgroundColor: ptsFresco.map((p) =>
+                !loteSeleccionado
+                    ? PALETA_COLORES.fresco
+                    : (p.lote === loteSeleccionado ? PALETA_COLORES.alertaCritica : '#cbd5e1')
+            ),
+            pointRadius: 5
         });
+
+        const regFresco = calcularRegresionLineal(ptsFresco);
+        if (regFresco) {
+            datasets.push({
+                type: 'line',
+                label: 'Tendencia Fresco y Sano',
+                data: regFresco,
+                borderColor: PALETA_COLORES.fresco,
+                borderDash: [5, 5],
+                pointRadius: 0,
+                fill: false
+            });
+        }
+    } else {
+        const ptsFlacido = puntosBase.map((p) => ({
+            x: p.x,
+            y: p.flacido !== undefined ? p.flacido : p.y,
+            lote: p.lote,
+            camaronera: p.camaronera,
+            serie: 'Flácido'
+        }));
+
+        const ptsCabFloja = puntosBase.map((p) => ({
+            x: p.x,
+            y: p.cabFloja !== undefined ? p.cabFloja : 0,
+            lote: p.lote,
+            camaronera: p.camaronera,
+            serie: 'Cabeza Floja'
+        }));
+
+        datasets.push({
+            type: 'scatter',
+            label: 'Flácido (%)',
+            data: ptsFlacido,
+            backgroundColor: ptsFlacido.map((p) =>
+                !loteSeleccionado
+                    ? '#0284c7'
+                    : (p.lote === loteSeleccionado ? PALETA_COLORES.alertaCritica : '#cbd5e1')
+            ),
+            pointRadius: 5
+        });
+
+        datasets.push({
+            type: 'scatter',
+            label: 'Cabeza Floja (%)',
+            data: ptsCabFloja,
+            backgroundColor: ptsCabFloja.map((p) =>
+                !loteSeleccionado
+                    ? '#f59e0b'
+                    : (p.lote === loteSeleccionado ? PALETA_COLORES.alertaCritica : '#e2e8f0')
+            ),
+            pointRadius: 5
+        });
+
+        const regFlacido = calcularRegresionLineal(ptsFlacido);
+        if (regFlacido) {
+            datasets.push({
+                type: 'line',
+                label: 'Tendencia Flácido',
+                data: regFlacido,
+                borderColor: '#0284c7',
+                borderDash: [5, 5],
+                pointRadius: 0,
+                fill: false
+            });
+        }
+
+        const regCabFloja = calcularRegresionLineal(ptsCabFloja);
+        if (regCabFloja) {
+            datasets.push({
+                type: 'line',
+                label: 'Tendencia Cabeza Floja',
+                data: regCabFloja,
+                borderColor: '#f59e0b',
+                borderDash: [5, 5],
+                pointRadius: 0,
+                fill: false
+            });
+        }
     }
 
     const chart = new window.Chart(ctx, {
@@ -327,8 +432,9 @@ export function renderGraficaDispersionEspera(canvasId, dispersionData, loteSele
             onClick: (_evt, elements) => {
                 if (elements && elements.length > 0 && typeof onSelectLote === 'function') {
                     const el = elements[0];
-                    if (el.datasetIndex === 0) {
-                        const pt = puntosData[el.index];
+                    const ds = datasets[el.datasetIndex];
+                    if (ds && ds.type === 'scatter') {
+                        const pt = ds.data[el.index];
                         if (pt && pt.lote) onSelectLote(pt.lote);
                     }
                 }
@@ -341,9 +447,9 @@ export function renderGraficaDispersionEspera(canvasId, dispersionData, loteSele
                         label: (context) => {
                             const raw = context.raw;
                             if (raw && raw.lote) {
-                                return `Lote ${raw.lote} (${raw.camaronera}): ${raw.x} h | ${raw.y}%`;
+                                return `${raw.serie} · Lote ${raw.lote} (${raw.camaronera}): ${Number(raw.x).toFixed(1)} h | ${Number(raw.y).toFixed(1)}%`;
                             }
-                            return `Tendencia: ${Number(raw?.x || 0).toFixed(1)} h | ${Number(raw?.y || 0).toFixed(1)}%`;
+                            return `${context.dataset.label}: ${Number(raw?.x || 0).toFixed(1)} h | ${Number(raw?.y || 0).toFixed(1)}%`;
                         }
                     }
                 }
@@ -357,7 +463,7 @@ export function renderGraficaDispersionEspera(canvasId, dispersionData, loteSele
                 y: {
                     title: {
                         display: true,
-                        text: dispersionData.metrica === 'fresco' ? 'Fresco y Sano (%)' : 'Flácido + Cabeza Floja (%)'
+                        text: modo === 'fresco' ? 'Fresco y Sano (%)' : 'Flácido (%) y Cabeza Floja (%)'
                     },
                     beginAtZero: true
                 }
