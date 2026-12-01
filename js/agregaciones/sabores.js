@@ -2,6 +2,115 @@
  * Cálculos puros para la Página 2: Sabores y Combustible.
  */
 
+function aNumero(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    if (val === null || val === undefined) return 0;
+    const limpio = String(val).replace(/,/g, '.').replace(/%/g, '').trim();
+    const n = parseFloat(limpio);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function sumarSubcolumnasSabor(raw, prefijo, parte = 'entero') {
+    if (!raw || typeof raw !== 'object') return 0;
+    const intensidades = ['muy leve', 'leve', 'fuerte'];
+    return intensidades.reduce((acc, int) => {
+        const claveExacta = `Sabor ${prefijo} ${parte} ${int} %`;
+        if (claveExacta in raw) return acc + aNumero(raw[claveExacta]);
+
+        const objetivo = `sabor ${prefijo} ${parte} ${int} %`;
+        for (const k of Object.keys(raw)) {
+            if (k.replace(/\s+/g, ' ').trim().toLowerCase() === objetivo) {
+                return acc + aNumero(raw[k]);
+            }
+        }
+        return acc;
+    }, 0);
+}
+
+function extraerMetricasSaborLote(l) {
+    const sab = l.Sabores || {};
+    const raw = l._rawSabor || sab._raw || sab;
+
+    const tieneCombPond = typeof sab.combustible_pond === 'number';
+    const tieneTierraPond = typeof sab.tierra_pond === 'number';
+    const tieneChocloPond = typeof sab.choclo_pond === 'number';
+    const tieneManglePond = typeof sab.mangle_pond === 'number';
+    const tieneGallinazaPond = typeof sab.gallinaza_pond === 'number';
+
+    const otrosEntero =
+        sumarSubcolumnasSabor(raw, 'otros', 'entero') ||
+        aNumero(raw['Sabor otros entero muy leve %']) +
+        aNumero(raw['Sabor otros entero leve %']) +
+        aNumero(raw['Sabor otros entero fuerte %']);
+
+    const combEnteroCalculado =
+        sumarSubcolumnasSabor(raw, 'combustible', 'entero') + otrosEntero;
+
+    const combColaCalculado =
+        sumarSubcolumnasSabor(raw, 'combustible', 'cola') +
+        sumarSubcolumnasSabor(raw, 'otros', 'cola');
+
+    const tierraCalculado = sumarSubcolumnasSabor(raw, 'tierra', 'entero');
+    const chocloCalculado = sumarSubcolumnasSabor(raw, 'choclo', 'entero');
+    const mangleCalculado = sumarSubcolumnasSabor(raw, 'mangle', 'entero');
+    const gallinazaCalculado = sumarSubcolumnasSabor(raw, 'gallinaza', 'entero');
+
+    const caracteristico =
+        typeof sab.caracteristico_pond === 'number'
+            ? sab.caracteristico_pond
+            : aNumero(raw['Sabor caracteristico %']);
+
+    const caracteristicoCola =
+        typeof sab.caracteristico_cola_pond === 'number'
+            ? sab.caracteristico_cola_pond
+            : aNumero(raw['Sabor caracteristico cola %']);
+
+    const combustible = tieneCombPond && sab.combustible_pond > 0
+        ? sab.combustible_pond
+        : (combEnteroCalculado > 0 ? combEnteroCalculado : (sab.combustible_pond || 0));
+
+    const combustibleCola = sab.combustible_cola_pond > 0
+        ? sab.combustible_cola_pond
+        : combColaCalculado;
+
+    const tierra = tieneTierraPond && sab.tierra_pond > 0
+        ? sab.tierra_pond
+        : (tierraCalculado > 0 ? tierraCalculado : (sab.tierra_pond || 0));
+
+    const choclo = tieneChocloPond && sab.choclo_pond > 0
+        ? sab.choclo_pond
+        : (chocloCalculado > 0 ? chocloCalculado : (sab.choclo_pond || 0));
+
+    const mangle = tieneManglePond && sab.mangle_pond > 0
+        ? sab.mangle_pond
+        : (mangleCalculado > 0 ? mangleCalculado : (sab.mangle_pond || 0));
+
+    const gallinaza = tieneGallinazaPond && sab.gallinaza_pond > 0
+        ? sab.gallinaza_pond
+        : (gallinazaCalculado > 0 ? gallinazaCalculado : (sab.gallinaza_pond || 0));
+
+    const lbsMuestra =
+        aNumero(sab.lbs_muestra) > 0
+            ? aNumero(sab.lbs_muestra)
+            : (aNumero(raw['Libras recibidas total']) > 0
+                ? aNumero(raw['Libras recibidas total'])
+                : (aNumero(raw['Libras recibidas']) > 0
+                    ? aNumero(raw['Libras recibidas'])
+                    : aNumero(l.Libras_Recibidas)));
+
+    return {
+        lbsMuestra,
+        caracteristico,
+        caracteristicoCola,
+        combustible,
+        combustibleCola,
+        tierra,
+        choclo,
+        mangle,
+        gallinaza
+    };
+}
+
 function clasificarEstadoSabor(item) {
     if (item.combustiblePct >= 1.0) {
         return { estado: 'Crítico Combustible', nivel: 'critico' };
@@ -33,23 +142,19 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
     const porCamaronera = new Map();
     const porFecha = new Map();
 
-    lotesFiltrados.forEach((l) => {
-        const lbsBase = l.Sabores?.lbs_muestra > 0 ? l.Sabores.lbs_muestra : (l.Libras_Recibidas || 0);
+    (lotesFiltrados || []).forEach((l) => {
+        const m = extraerMetricasSaborLote(l);
+        const lbsBase = m.lbsMuestra;
         if (lbsBase <= 0) return;
 
-        if (camaroneraSeleccionada && l.Camaronera !== camaroneraSeleccionada) {
-            // Para KPIs y tendencia cuando hay camaronera seleccionada, filtramos;
-            // para el ranking/top camaroneras mantenemos el panorama completo.
-        }
-
-        const car = l.Sabores?.caracteristico_pond || 0;
-        const carCola = l.Sabores?.caracteristico_cola_pond || 0;
-        const comb = l.Sabores?.combustible_pond || 0;
-        const combCola = l.Sabores?.combustible_cola_pond || 0;
-        const tierra = l.Sabores?.tierra_pond || 0;
-        const choclo = l.Sabores?.choclo_pond || 0;
-        const mangle = l.Sabores?.mangle_pond || 0;
-        const gallinaza = l.Sabores?.gallinaza_pond || 0;
+        const car = m.caracteristico;
+        const carCola = m.caracteristicoCola;
+        const comb = m.combustible;
+        const combCola = m.combustibleCola;
+        const tierra = m.tierra;
+        const choclo = m.choclo;
+        const mangle = m.mangle;
+        const gallinaza = m.gallinaza;
 
         if (l.Camaronera && l.Camaronera !== 'Desconocida') {
             if (!porCamaronera.has(l.Camaronera)) {
@@ -129,14 +234,14 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
             const row = {
                 camaronera: c.camaronera,
                 libras: c.lbs,
-                caracteristicoPct: c.carSum / c.lbs,
-                caracteristicoColaPct: c.carColaSum / c.lbs,
-                combustiblePct: c.combSum / c.lbs,
-                combustibleColaPct: c.combColaSum / c.lbs,
-                tierraPct: c.tierraSum / c.lbs,
-                chocloPct: c.chocloSum / c.lbs,
-                manglePct: c.mangleSum / c.lbs,
-                gallinazaPct: c.gallinazaSum / c.lbs
+                caracteristicoPct: c.lbs > 0 ? c.carSum / c.lbs : 0,
+                caracteristicoColaPct: c.lbs > 0 ? c.carColaSum / c.lbs : 0,
+                combustiblePct: c.lbs > 0 ? c.combSum / c.lbs : 0,
+                combustibleColaPct: c.lbs > 0 ? c.combColaSum / c.lbs : 0,
+                tierraPct: c.lbs > 0 ? c.tierraSum / c.lbs : 0,
+                chocloPct: c.lbs > 0 ? c.chocloSum / c.lbs : 0,
+                manglePct: c.lbs > 0 ? c.mangleSum / c.lbs : 0,
+                gallinazaPct: c.lbs > 0 ? c.gallinazaSum / c.lbs : 0
             };
             row.estadoInfo = clasificarEstadoSabor(row);
             return row;
@@ -154,25 +259,25 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
             ? [
                 {
                     label: 'Combustible Entero (%)',
-                    data: fechasOrdenadas.map((f) => f.combSum / f.lbs)
+                    data: fechasOrdenadas.map((f) => (f.lbs > 0 ? f.combSum / f.lbs : 0))
                 }
             ]
             : [
                 {
                     label: 'Tierra Total (%)',
-                    data: fechasOrdenadas.map((f) => f.tierraSum / f.lbs)
+                    data: fechasOrdenadas.map((f) => (f.lbs > 0 ? f.tierraSum / f.lbs : 0))
                 },
                 {
                     label: 'Choclo (%)',
-                    data: fechasOrdenadas.map((f) => f.chocloSum / f.lbs)
+                    data: fechasOrdenadas.map((f) => (f.lbs > 0 ? f.chocloSum / f.lbs : 0))
                 },
                 {
                     label: 'Mangle (%)',
-                    data: fechasOrdenadas.map((f) => f.mangleSum / f.lbs)
+                    data: fechasOrdenadas.map((f) => (f.lbs > 0 ? f.mangleSum / f.lbs : 0))
                 },
                 {
                     label: 'Gallinaza (%)',
-                    data: fechasOrdenadas.map((f) => f.gallinazaSum / f.lbs)
+                    data: fechasOrdenadas.map((f) => (f.lbs > 0 ? f.gallinazaSum / f.lbs : 0))
                 }
             ]
     };
