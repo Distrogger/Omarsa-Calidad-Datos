@@ -5,11 +5,114 @@
 import { calcularAnalisisSabores } from '../agregaciones/sabores.js';
 import { renderKpisPagina2 } from '../render/kpis.js';
 import { renderGraficaDonaSabores, renderGraficaTopCombustible, renderGraficaTendenciaSabores } from '../render/graficas.js';
-import { renderTablaRankingSabores } from '../render/tablas.js';
 import { escapeHtml } from '../util/texto.js';
 
+function formatearEstadoBadge(estadoTexto) {
+    const u = (estadoTexto || '').toUpperCase();
+    if (u.includes('CRÍTICO') || u.includes('CRITICO')) {
+        return `<span class="badge-red"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${escapeHtml(estadoTexto)}</span>`;
+    }
+    if (u.includes('ALERTA')) {
+        return `<span class="bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full font-bold text-xs">${escapeHtml(estadoTexto)}</span>`;
+    }
+    if (u.includes('SOLO DESCABEZADO')) {
+        return `<span class="bg-slate-200 text-slate-700 px-2 py-1 rounded-full font-semibold text-xs">${escapeHtml(estadoTexto)}</span>`;
+    }
+    if (u.includes('DESVIACIÓN') || u.includes('DESVIACION')) {
+        return `<span class="badge-yellow">${escapeHtml(estadoTexto)}</span>`;
+    }
+    return `<span class="badge-green">${escapeHtml(estadoTexto || 'Óptimo')}</span>`;
+}
+
+function renderTablaRankingSaboresOriginal(containerId, ranking, camaroneraSeleccionada, onToggleCam) {
+    const cont = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
+    if (!cont) return;
+
+    if (!Array.isArray(ranking) || ranking.length === 0) {
+        cont.innerHTML = `
+            <div class="text-center py-8 text-sm text-slate-500 font-semibold">
+                No hay registros de sabores para los filtros seleccionados.
+            </div>
+        `;
+        return;
+    }
+
+    cont.innerHTML = `
+        <div class="overflow-x-auto">
+            <table class="w-full gerencial-table whitespace-nowrap" id="table-ranking-sabores">
+                <thead>
+                    <tr>
+                        <th>Pos.</th>
+                        <th>Camaronera / Proveedor</th>
+                        <th>Libras Recibidas</th>
+                        <th class="bg-emerald-800">% Sabor Caract.</th>
+                        <th class="bg-indigo-800">% Combustible Total</th>
+                        <th class="bg-purple-800">% Comb. Cola</th>
+                        <th>% Tierra Total</th>
+                        <th>% Choclo</th>
+                        <th>% Mangle</th>
+                        <th>% Gallinaza</th>
+                        <th>Estado Sensorial</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-ranking-sabores">
+                    ${ranking.map((r, idx) => {
+                        const nombre = r.camaronera || r.nombre || 'Desconocida';
+                        const esSeleccionada = camaroneraSeleccionada && nombre === camaroneraSeleccionada;
+                        const combPct = Number(r.combustiblePct || 0);
+                        const combColaPct = Number(r.combustibleColaPct || 0);
+                        const carPct = Number(r.caracteristicoPct || 0);
+                        const tierraPct = Number(r.tierraPct || 0);
+                        const chocloPct = Number(r.chocloPct || 0);
+                        const manglePct = Number(r.manglePct || 0);
+                        const gallinazaPct = Number(r.gallinazaPct || 0);
+                        const tieneComb = combPct > 0 || combColaPct > 0;
+
+                        const rowBg = esSeleccionada
+                            ? 'bg-sky-100/80 ring-1 ring-inset ring-sky-400'
+                            : (tieneComb ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-slate-50');
+
+                        const posBadge = tieneComb
+                            ? 'bg-rose-600'
+                            : (carPct >= 90 ? 'bg-emerald-600' : 'bg-amber-500');
+
+                        const estadoLabel = r.estadoInfo?.estado || 'Óptimo';
+
+                        return `
+                            <tr class="${rowBg} cursor-pointer transition" data-camaronera="${escapeHtml(nombre)}">
+                                <td>
+                                    <span class="${posBadge} text-white rounded-full w-6 h-6 flex items-center justify-center font-bold text-xs">${idx + 1}</span>
+                                </td>
+                                <td class="font-bold text-slate-800">${escapeHtml(nombre)}</td>
+                                <td class="font-mono text-slate-600">${Math.round(Number(r.libras || 0)).toLocaleString('en-US')} lb</td>
+                                <td class="font-bold text-emerald-700 bg-emerald-50/40">${carPct.toFixed(1)}%</td>
+                                <td class="font-black ${combPct > 0 ? 'text-indigo-800 bg-indigo-100/70' : 'text-slate-400'}">${combPct.toFixed(2)}%</td>
+                                <td class="${combColaPct > 0 ? 'text-purple-800 font-bold bg-purple-50' : 'text-slate-400'}">${combColaPct.toFixed(2)}%</td>
+                                <td class="font-medium">${tierraPct.toFixed(1)}%</td>
+                                <td class="font-medium">${chocloPct.toFixed(1)}%</td>
+                                <td class="font-medium">${manglePct.toFixed(1)}%</td>
+                                <td class="font-medium">${gallinazaPct.toFixed(1)}%</td>
+                                <td>${formatearEstadoBadge(estadoLabel)}</td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    if (typeof onToggleCam === 'function') {
+        cont.querySelectorAll('tbody tr[data-camaronera]').forEach((tr) => {
+            tr.addEventListener('click', () => {
+                const cam = tr.getAttribute('data-camaronera');
+                if (cam) onToggleCam(cam);
+            });
+        });
+    }
+}
+
 export function renderPagina2(containerEl, datosFiltrados, estado, onCambiarEstado) {
-    const p2 = estado.pagina2;
+    const p2 = estado.pagina2 || {};
     const lotes = datosFiltrados.consolidadoFiltrado || [];
 
     containerEl.innerHTML = `
@@ -64,7 +167,7 @@ export function renderPagina2(containerEl, datosFiltrados, estado, onCambiarEsta
 
     renderGraficaTopCombustible('chart-top-combustible', analisis.topCombustible, p2.camaroneraSeleccionada, toggleCam);
     renderGraficaTendenciaSabores('chart-tendencia-sabores', analisis.tendencia);
-    renderTablaRankingSabores('p2-ranking-sabores', analisis.ranking, p2.camaroneraSeleccionada, toggleCam);
+    renderTablaRankingSaboresOriginal('p2-ranking-sabores', analisis.ranking, p2.camaroneraSeleccionada, toggleCam);
 
     document.getElementById('p2-clear-cam')?.addEventListener('click', () => {
         onCambiarEstado((st) => { st.pagina2.camaroneraSeleccionada = null; });
