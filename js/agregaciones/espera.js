@@ -40,8 +40,8 @@ function calcularRegresionLineal(puntos) {
     const maxX = Math.max(...puntos.map((p) => p.x));
 
     return [
-        { x: minX, y: (m * minX) + b },
-        { x: maxX, y: (m * maxX) + b }
+        { x: minX, y: Math.max(0, (m * minX) + b) },
+        { x: maxX, y: Math.max(0, (m * maxX) + b) }
     ];
 }
 
@@ -52,7 +52,7 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
         diaSemana = null,
         bloque2h = null,
         loteSeleccionado = null,
-        metricaDispersion = 'defectos'
+        metricaDispersion = 'separado'
     } = opciones;
 
     const baseSubfiltros = recepcionFiltrada.filter((r) => {
@@ -68,7 +68,6 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
         return true;
     });
 
-    // KPIs sobre la selección actual (o subfiltros si no hay selección puntual)
     const fuenteKpis = registrosDetallados.length > 0 ? registrosDetallados : baseSubfiltros;
 
     let fifoNum = 0, fifoDen = 0;
@@ -102,7 +101,6 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
     const flacidoCabFlojaPct = flacFlojaDen > 0 ? flacFlojaNum / flacFlojaDen : 0;
     const cabDespMelanosisPct = despMelDen > 0 ? despMelNum / despMelDen : 0;
 
-    // Mapa de calor: Día de la semana x Bloque de 2h
     const celdasMap = new Map();
     baseSubfiltros.forEach((r) => {
         if (r.Dia_Semana === null || r.Hora_Bloque_2h === null || r.Espera_Horas === null) return;
@@ -185,7 +183,7 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
         ? `Franja más crítica: ${celdaMasCritica.diaNombre.toLowerCase()} ${celdaMasCritica.etiquetaBloque}, espera promedio ${celdaMasCritica.esperaProm.toFixed(1)} h en ${celdaMasCritica.numLotes} lotes.`
         : 'Sin franjas con muestra suficiente (>= 3 lotes) en el rango seleccionado.';
 
-    // Dispersión: Espera FIFO (h) vs Calidad
+    // Dispersión: Espera FIFO (h) vs Fresco, Flácido y Cabeza Floja separados
     const puntosDispersion = baseSubfiltros
         .filter((r) => {
             if (diaSemana !== null && diaSemana !== undefined && r.Dia_Semana !== diaSemana) return false;
@@ -193,12 +191,16 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
             return r.Espera_Horas !== null && r.Calidad && r.Calidad.lbs_muestra > 0;
         })
         .map((r) => {
-            const yVal = metricaDispersion === 'fresco'
-                ? (r.Calidad.fresco_sano_pond || 0)
-                : ((r.Calidad.flacido_pond || 0) + (r.Calidad.cab_floja_pond || 0));
+            const fresco = Number((r.Calidad.fresco_sano_pond || 0).toFixed(2));
+            const flacido = Number((r.Calidad.flacido_pond || 0).toFixed(2));
+            const cabFloja = Number((r.Calidad.cab_floja_pond || 0).toFixed(2));
+            const yVal = metricaDispersion === 'fresco' ? fresco : flacido;
             return {
                 x: Number(r.Espera_Horas.toFixed(2)),
-                y: Number(yVal.toFixed(2)),
+                y: yVal,
+                fresco,
+                flacido,
+                cabFloja,
                 lote: r.Lote,
                 camaronera: r.Camaronera,
                 libras: r.Total_Recibido
