@@ -1,28 +1,47 @@
 /**
  * Lectura de archivos CSV desde el servidor/repositorio o carga local mediante PapaParse.
- * Respeta el separador de columnas configurado para cada archivo.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
 
-function parseTextoCSV(texto, delimiter) {
+function detectarSeparador(texto, separadorConfig) {
+    if (separadorConfig && separadorConfig !== 'auto') {
+        const primeraLinea = (texto || '').split(/\r?\n/)[0] || '';
+        const escapado = separadorConfig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const cuentaConfig = (primeraLinea.match(new RegExp(escapado, 'g')) || []).length;
+        if (cuentaConfig > 0) return separadorConfig;
+    }
+    return '';
+}
+
+function parseTextoCSV(texto, delimiterConfig) {
     return new Promise((resolve) => {
-        if (!window.Papa) {
+        if (!window.Papa || !texto) {
             resolve([]);
             return;
         }
-        window.Papa.parse(texto, {
+        const limpio = texto.replace(/^\uFEFF/, '');
+        const delim = detectarSeparador(limpio, delimiterConfig);
+
+        window.Papa.parse(limpio, {
             header: true,
-            delimiter: delimiter || ';',
-            skipEmptyLines: true,
-            complete: (results) => resolve(results.data || []),
+            delimiter: delim,
+            dynamicTyping: false,
+            skipEmptyLines: 'greedy',
+            complete: (results) => {
+                const rows = Array.isArray(results.data) ? results.data : [];
+                const validas = rows.filter((r) =>
+                    r && Object.values(r).some((v) => v !== null && v !== undefined && String(v).trim() !== '')
+                );
+                resolve(validas);
+            },
             error: () => resolve([])
         });
     });
 }
 
 async function fetchConRespaldo(rutas) {
-    for (const ruta of rutas) {
+    for (const ruta of rutas || []) {
         try {
             const resp = await fetch(ruta, { cache: 'no-store' });
             if (resp.ok) {
@@ -32,6 +51,46 @@ async function fetchConRespaldo(rutas) {
             // Intentar siguiente ruta candidata
         }
     }
+    return null;
+}
+
+function normalizarNombreArchivo(nombre) {
+    return String(nombre || '')
+        .toLowerCase()
+        .replace(/\.csv$/i, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function buscarArchivoLocal(cfg, archivosDisponibles) {
+    const candidatos = [
+        cfg.nombre,
+        ...(cfg.rutas || []).map((r) => r.replace(/^\.?\//, ''))
+    ]
+        .filter(Boolean)
+        .map((n) => n.toLowerCase());
+
+    for (const cand of candidatos) {
+        if (archivosDisponibles.has(cand)) {
+            return archivosDisponibles.get(cand);
+        }
+    }
+
+    const pistas = [
+        cfg.clave,
+        cfg.nombre,
+        ...(cfg.rutas || [])
+    ]
+        .filter(Boolean)
+        .map(normalizarNombreArchivo);
+
+    for (const [nombreOrig, file] of archivosDisponibles.entries()) {
+        const normFile = normalizarNombreArchivo(nombreOrig);
+        if (pistas.some((p) => p && (normFile.includes(p) || p.includes(normFile)))) {
+            return file;
+        }
+    }
+
     return null;
 }
 
@@ -46,7 +105,7 @@ export async function cargarDatosDesdeServidor() {
         } else {
             datasets[cfg.clave] = [];
             if (!cfg.opcional) {
-                faltantesObligatorios.push(cfg.nombre);
+                faltantesObligatorios.push(cfg.nombre || cfg.clave);
             }
         }
     }
@@ -55,34 +114,28 @@ export async function cargarDatosDesdeServidor() {
 }
 
 export async function cargarDatosDesdeArchivosLocales(fileList) {
-    const mapaArchivos = new Map();
+    const archivosDisponibles = new Map();
     Array.from(fileList || []).forEach((file) => {
-        mapaArchivos.set(file.name.toLowerCase(), file);
+        archivosDisponibles.set(file.name.toLowerCase(), file);
     });
 
     const datasets = {};
     const cargados = [];
+    const noEncontrados = [];
 
     for (const cfg of Object.values(CONFIG_ARCHIVOS)) {
-        let archivoMatch = mapaArchivos.get(cfg.nombre.toLowerCase()) || null;
-        if (!archivoMatch) {
-            for (const ruta of cfg.rutas) {
-                const base = ruta.replace(/^\.\//, '').toLowerCase();
-                if (mapaArchivos.has(base)) {
-                    archivoMatch = mapaArchivos.get(base);
-                    break;
-                }
-            }
-        }
-
+        const archivoMatch = buscarArchivoLocal(cfg, archivosDisponibles);
         if (archivoMatch) {
             const texto = await archivoMatch.text();
             datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna);
-            cargados.push(cfg.nombre);
+            cargados.push(archivoMatch.name);
         } else {
             datasets[cfg.clave] = [];
+            if (!cfg.opcional) {
+                noEncontrados.push(cfg.nombre || cfg.clave);
+            }
         }
     }
 
-    return { datasets, cargados };
+    return { datasets, cargados, noEncontrados };
 }
