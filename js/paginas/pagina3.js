@@ -19,10 +19,7 @@ const NOMBRES_DIA = {
 };
 
 function normalizarModoDispersion(modo) {
-    if (modo === 'separado' || modo === 'flacido_cab_floja' || modo === 'fresco') {
-        return modo;
-    }
-    return modo === 'defectos' ? 'defectos' : 'separado';
+    return modo === 'fresco' ? 'fresco' : 'separado';
 }
 
 export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEstado) {
@@ -70,18 +67,15 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
             <div class="card p-4 space-y-3" id="p3-card-dispersion">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-700">Dispersión Espera FIFO (horas) vs. Calidad</h2>
-                        <p class="text-[11px] text-slate-500">1 clic en un punto resalta el lote · Doble clic limpia la selección</p>
+                        <h2 class="text-sm font-bold text-slate-700">Espera FIFO (Horas) vs. % Fresco y Sano, Flácido y Cabeza Floja</h2>
+                        <p class="text-[11px] text-slate-500">1 clic en un punto filtra ese lote en la tabla inferior · Doble clic limpia la selección</p>
                     </div>
                     <div class="inline-flex rounded-lg bg-slate-100 p-1 gap-1">
                         <button id="btn-disp-separado" type="button" class="subtab-btn px-3 py-1 rounded text-xs ${modoDisp === 'separado' ? 'active font-semibold bg-white text-slate-900 shadow-sm' : 'text-slate-700'}">
-                            Flácido vs. Cabeza Floja
+                            Flácido y Cabeza Floja
                         </button>
                         <button id="btn-disp-fresco" type="button" class="subtab-btn px-3 py-1 rounded text-xs ${modoDisp === 'fresco' ? 'active font-semibold bg-white text-slate-900 shadow-sm' : 'text-slate-700'}">
-                            Fresco y Sano %
-                        </button>
-                        <button id="btn-disp-combinado" type="button" class="subtab-btn px-3 py-1 rounded text-xs ${modoDisp === 'defectos' ? 'active font-semibold bg-white text-slate-900 shadow-sm' : 'text-slate-700'}">
-                            Flácido + Cab. Floja
+                            Separar Fresco y Sano %
                         </button>
                     </div>
                 </div>
@@ -212,10 +206,6 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
         onCambiarEstado((st) => { st.pagina3.metricaDispersion = 'fresco'; });
     });
 
-    document.getElementById('btn-disp-combinado')?.addEventListener('click', () => {
-        onCambiarEstado((st) => { st.pagina3.metricaDispersion = 'defectos'; });
-    });
-
     document.getElementById('p3-export-csv')?.addEventListener('click', () => {
         exportarFilasACSV(
             'monitoreo_fifo_omarsa.csv',
@@ -233,24 +223,20 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
                 'Cabeza Floja %',
                 'Cab. Desp + Melanosis %'
             ],
-            analisis.tablaDetallada.map((r) => {
-                const flac = r.Calidad?.flacido_pond || 0;
-                const cabFloja = r.Calidad?.cab_floja_pond || 0;
-                return [
-                    r.Lote,
-                    r.Fecha_Display,
-                    r.Camaronera,
-                    r.Piscina,
-                    r.Turno,
-                    r.Flujo,
-                    r.Total_Recibido,
-                    r.Espera_Horas !== null && r.Espera_Horas !== undefined ? Number(r.Espera_Horas).toFixed(2) : '',
-                    (r.Calidad?.fresco_sano_pond || 0).toFixed(1),
-                    flac.toFixed(1),
-                    cabFloja.toFixed(1),
-                    ((r.Calidad?.cab_desprendida_pond || 0) + (r.Calidad?.melanosis_pond || 0)).toFixed(1)
-                ];
-            })
+            analisis.tablaDetallada.map((r) => [
+                r.Lote,
+                r.Fecha_Display,
+                r.Camaronera,
+                r.Piscina,
+                r.Turno,
+                r.Flujo,
+                r.Total_Recibido,
+                r.Espera_Horas !== null && r.Espera_Horas !== undefined ? Number(r.Espera_Horas).toFixed(2) : '',
+                (r.Calidad?.fresco_sano_pond || 0).toFixed(1),
+                (r.Calidad?.flacido_pond || 0).toFixed(1),
+                (r.Calidad?.cab_floja_pond || 0).toFixed(1),
+                ((r.Calidad?.cab_desprendida_pond || 0) + (r.Calidad?.melanosis_pond || 0)).toFixed(1)
+            ])
         );
     });
 }
