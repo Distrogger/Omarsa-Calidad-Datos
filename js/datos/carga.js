@@ -7,10 +7,10 @@ import { CONFIG_ARCHIVOS } from '../config.js';
 function detectarSeparador(texto, separadorConfig) {
     if (separadorConfig && separadorConfig !== 'auto') {
         const primeraLinea = (texto || '').split(/\r?\n/)[0] || '';
-        const cuentaConfig = (primeraLinea.match(new RegExp(`\\${separadorConfig}`, 'g')) || []).length;
+        const escapado = separadorConfig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const cuentaConfig = (primeraLinea.match(new RegExp(escapado, 'g')) || []).length;
         if (cuentaConfig > 0) return separadorConfig;
     }
-    // Auto-detección de PapaParse cuando no hay separador claro en la cabecera
     return '';
 }
 
