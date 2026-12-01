@@ -350,4 +350,3 @@ async function iniciarApp() {
 document.addEventListener('DOMContentLoaded', iniciarApp);
 ```[cite: 47]
 
-Si tras subir esto la Página 2 sigue mostrando un mensaje de error o sigue vacía, o la tabla de la Página 1 sigue sin sumar 100%, pásame **`js/datos/consolidado.js`** y **`js/render/tablas.js`** / **`js/render/graficas.js`** para revisarlos directamente.
