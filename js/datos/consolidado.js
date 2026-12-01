@@ -1,5 +1,5 @@
 /**
- * Cruce por Lote de las 5 fuentes de datos, regla de Clase D por combustible,
+ * Cruce por Lote de las 5 fuentes de datos, regla de Clase D por combustible/otro,
  * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
  * columna No asignado para cerrar al 100%, más estructura aislada de Recepción FIFO.
  */
@@ -52,7 +52,13 @@ function crearLoteBase(loteId) {
             combustible_cola_pond: 0,
             choclo_pond: 0,
             gallinaza_pond: 0,
-            mangle_pond: 0
+            mangle_pond: 0,
+            tml: 0,
+            tl: 0,
+            tf: 0,
+            cml: 0,
+            cl: 0,
+            cf: 0
         },
         Branquias: {
             boml: null,
@@ -72,6 +78,35 @@ function asignarFechaRespaldo(loteObj, fechaParsed) {
     }
 }
 
+function normalizarClaveCol(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function leerSumaSabor(row, decSep, incluirPalabras, excluirPalabras = []) {
+    const exacta = getVal(row, incluirPalabras);
+    if (exacta !== undefined && exacta !== null && String(exacta).trim() !== '') {
+        return parseNum(exacta, decSep);
+    }
+
+    const req = incluirPalabras.map(normalizarClaveCol).filter(Boolean);
+    const exc = excluirPalabras.map(normalizarClaveCol).filter(Boolean);
+    let suma = 0;
+
+    for (const [k, v] of Object.entries(row || {})) {
+        const nk = normalizarClaveCol(k);
+        if (!nk.startsWith('sabor ')) continue;
+        if (req.every((tok) => nk.includes(tok)) && !exc.some((tok) => nk.includes(tok))) {
+            suma += parseNum(v, decSep);
+        }
+    }
+    return suma;
+}
+
 export function consolidarDatos(datasets) {
     const decLiq = CONFIG_ARCHIVOS.liquidaciones.separadorDecimal;
     const decSab = CONFIG_ARCHIVOS.sabores.separadorDecimal;
@@ -85,18 +120,18 @@ export function consolidarDatos(datasets) {
     const braRows = datasets.branquias || [];
     const recRows = datasets.recepcion || [];
 
-    const usSab = detectUSDateFormat(sabRows, ['Fecha llegada a planta', 'Fecha llegada']);
+    const usSab = detectUSDateFormat(sabRows, ['Fecha de llegada', 'Fecha llegada a planta', 'Fecha llegada']);
     const usMet = detectUSDateFormat(metRows, ['Fecha de llegada']);
     const usRec = detectUSDateFormat(recRows, ['FECHA']);
 
     const lotesMap = new Map();
     const metaPorLote = new Map();
 
-    // 1. Pre-indexar metadatos de Sabores, Metabisulfito y Recepción para respaldo y prioridad
+    // 1. Pre-indexar metadatos de Sabores, Metabisulfito y Recepción
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId) return;
-        const fechaRaw = getVal(row, ['Fecha llegada a planta', 'Fecha llegada']);
+        const fechaRaw = getVal(row, ['Fecha de llegada', 'Fecha llegada a planta', 'Fecha llegada']);
         const fParsed = parseFechaLlegada(fechaRaw, usSab);
         const camRaw = getVal(row, ['Camaronera', 'Proveedor']);
         const pisRaw = getVal(row, ['Piscina']);
@@ -130,7 +165,6 @@ export function consolidarDatos(datasets) {
         if (!m.lbsRespaldo && lbsRaw > 0) m.lbsRespaldo = lbsRaw;
     });
 
-    const recPorLoteMeta = new Map();
     recRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['LOTE', 'Lote']));
         if (!loteId) return;
@@ -139,9 +173,6 @@ export function consolidarDatos(datasets) {
         const pisRaw = getVal(row, ['PISC']);
         const lbsRec = parseNum(getVal(row, ['TOTAL RECIBIDO']), decRec);
 
-        if (!recPorLoteMeta.has(loteId)) {
-            recPorLoteMeta.set(loteId, { fecha: fParsed, prov: provRaw, pis: pisRaw, lbs: lbsRec });
-        }
         if (!metaPorLote.has(loteId)) {
             metaPorLote.set(loteId, {});
         }
@@ -209,15 +240,21 @@ export function consolidarDatos(datasets) {
                 meta.liqPis || ''
             );
             nuevo.Piscina = meta.saborPis || meta.metPis || meta.recPis || '-';
+            if (meta.lbsRespaldo > 0) {
+                nuevo.Libras_Recibidas = meta.lbsRespaldo;
+            }
             asignarFechaRespaldo(nuevo, meta.fecha);
             lotesMap.set(loteId, nuevo);
         } else {
             const existente = lotesMap.get(loteId);
+            if (existente.Libras_Recibidas <= 0 && meta.lbsRespaldo > 0) {
+                existente.Libras_Recibidas = meta.lbsRespaldo;
+            }
             asignarFechaRespaldo(existente, meta.fecha);
         }
     });
 
-    // 4. Acumular Sabores y aplicar regla de Clase D por combustible en entero (> 0%)
+    // 4. Acumular Sabores (suma entero + cola y suma "Sabor otro" dentro de Combustible)
     const saborAcum = new Map();
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -227,32 +264,48 @@ export function consolidarDatos(datasets) {
         const car = parseNum(getVal(row, ['Sabor caracteristico %']), decSab);
         const carCola = parseNum(getVal(row, ['Sabor caracteristico cola %']), decSab);
 
-        const tml = parseNum(getVal(row, ['TML']), decSab);
-        const tl = parseNum(getVal(row, ['TL']), decSab);
-        const tf = parseNum(getVal(row, ['TF']), decSab);
-        const tierraTotal = tml + tl + tf;
+        // Tierra entero + cola
+        const tml = leerSumaSabor(row, decSab, ['tierra', 'entero', 'muy leve']);
+        const tl = leerSumaSabor(row, decSab, ['tierra', 'entero', 'leve'], ['muy leve']);
+        const tf = leerSumaSabor(row, decSab, ['tierra', 'entero', 'fuerte']);
+        const tierraCola = leerSumaSabor(row, decSab, ['tierra', 'cola']);
+        const tierraTotal = tml + tl + tf + tierraCola;
 
-        const cml = parseNum(getVal(row, ['CML']), decSab);
-        const cl = parseNum(getVal(row, ['CL']), decSab);
-        const cf = parseNum(getVal(row, ['CF']), decSab);
-        const combCola = parseNum(getVal(row, ['Combustible cola %', 'Sabor combustible cola %']), decSab);
+        // Combustible + Otro (entero + cola)
+        const cml = leerSumaSabor(row, decSab, ['combustible', 'entero', 'muy leve']) +
+            leerSumaSabor(row, decSab, ['otro', 'entero', 'muy leve']);
+        const cl = leerSumaSabor(row, decSab, ['combustible', 'entero', 'leve'], ['muy leve']) +
+            leerSumaSabor(row, decSab, ['otro', 'entero', 'leve'], ['muy leve']);
+        const cf = leerSumaSabor(row, decSab, ['combustible', 'entero', 'fuerte']) +
+            leerSumaSabor(row, decSab, ['otro', 'entero', 'fuerte']);
 
-        const choclo = parseNum(getVal(row, ['Choclo ML']), decSab)
-            + parseNum(getVal(row, ['Choclo L']), decSab)
-            + parseNum(getVal(row, ['Choclo F']), decSab);
-        const gallinaza = parseNum(getVal(row, ['Gallinaza ML']), decSab)
-            + parseNum(getVal(row, ['Gallinaza L']), decSab)
-            + parseNum(getVal(row, ['Gallinaza F']), decSab);
-        const mangle = parseNum(getVal(row, ['Mangle ML']), decSab)
-            + parseNum(getVal(row, ['Mangle L']), decSab)
-            + parseNum(getVal(row, ['Mangle F']), decSab);
+        const combCola = leerSumaSabor(row, decSab, ['combustible', 'cola']) +
+            leerSumaSabor(row, decSab, ['otro', 'cola']);
 
-        const combustibleEntero = cml + cl + cf;
+        // Choclo, Gallinaza y Mangle (entero + cola)
+        const choclo = leerSumaSabor(row, decSab, ['choclo']);
+        const gallinaza = leerSumaSabor(row, decSab, ['gallinaza']);
+        const mangle = leerSumaSabor(row, decSab, ['mangle']);
+
+        const combustibleTotal = cml + cl + cf + combCola;
 
         if (!saborAcum.has(loteId)) {
             saborAcum.set(loteId, {
-                lbs: 0, car: 0, carCola: 0, tierra: 0,
-                comb: 0, combCola: 0, choclo: 0, gallinaza: 0, mangle: 0
+                lbs: 0,
+                car: 0,
+                carCola: 0,
+                tierra: 0,
+                comb: 0,
+                combCola: 0,
+                choclo: 0,
+                gallinaza: 0,
+                mangle: 0,
+                tml: 0,
+                tl: 0,
+                tf: 0,
+                cml: 0,
+                cl: 0,
+                cf: 0
             });
         }
         const acc = saborAcum.get(loteId);
@@ -260,11 +313,17 @@ export function consolidarDatos(datasets) {
         acc.car += car * lbs;
         acc.carCola += carCola * lbs;
         acc.tierra += tierraTotal * lbs;
-        acc.comb += combustibleEntero * lbs;
+        acc.comb += combustibleTotal * lbs;
         acc.combCola += combCola * lbs;
         acc.choclo += choclo * lbs;
         acc.gallinaza += gallinaza * lbs;
         acc.mangle += mangle * lbs;
+        acc.tml += tml * lbs;
+        acc.tl += tl * lbs;
+        acc.tf += tf * lbs;
+        acc.cml += cml * lbs;
+        acc.cl += cl * lbs;
+        acc.cf += cf * lbs;
     });
 
     saborAcum.forEach((acc, loteId) => {
@@ -279,6 +338,12 @@ export function consolidarDatos(datasets) {
         l.Sabores.choclo_pond = acc.choclo / acc.lbs;
         l.Sabores.gallinaza_pond = acc.gallinaza / acc.lbs;
         l.Sabores.mangle_pond = acc.mangle / acc.lbs;
+        l.Sabores.tml = acc.tml / acc.lbs;
+        l.Sabores.tl = acc.tl / acc.lbs;
+        l.Sabores.tf = acc.tf / acc.lbs;
+        l.Sabores.cml = acc.cml / acc.lbs;
+        l.Sabores.cl = acc.cl / acc.lbs;
+        l.Sabores.cf = acc.cf / acc.lbs;
     });
 
     // 5. Acumular Calidad Física (Metabisulfito)
@@ -343,8 +408,8 @@ export function consolidarDatos(datasets) {
         l.Branquias.tiene_dato = true;
     });
 
-    // 7. Calcular clasificación final (con regla Clase D por combustible en entero > 0%)
-    // y porcentajes sobre Libras Procesadas + No asignado para sumar 100%
+    // 7. Calcular clasificación final y porcentajes cerrando al 100%
+    const consolidadoMap = new Map();
     const consolidado = Array.from(lotesMap.values()).map((l) => {
         const sumaClasesBase = l.Clases.A + l.Clases.B + l.Clases.C + l.Clases.D;
         let clasif = 'N/A';
@@ -361,16 +426,34 @@ export function consolidarDatos(datasets) {
             clasif = entries[0][0];
         }
 
-        const baseProc = l.Libras_Procesadas;
-        const pctA = baseProc > 0 ? (l.Clases.A / baseProc) * 100 : 0;
-        const pctB = baseProc > 0 ? (l.Clases.B / baseProc) * 100 : 0;
-        const pctC = baseProc > 0 ? (l.Clases.C / baseProc) * 100 : 0;
-        const pctD = baseProc > 0 ? (l.Clases.D / baseProc) * 100 : 0;
-        const pctColaRechazo = baseProc > 0 ? (l.Rechazo / baseProc) * 100 : 0;
-        const sumaCinco = pctA + pctB + pctC + pctD + pctColaRechazo;
-        const pctNoAsignado = baseProc > 0 ? Math.max(0, 100 - sumaCinco) : 0;
+        const lbsColaRechazo = l.Clases.RECHAZO > 0 ? l.Clases.RECHAZO : l.Rechazo;
+        const baseProc = l.Libras_Procesadas > 0
+            ? l.Libras_Procesadas
+            : (sumaClasesBase + lbsColaRechazo);
 
-        return {
+        let pctA = baseProc > 0 ? (l.Clases.A / baseProc) * 100 : 0;
+        let pctB = baseProc > 0 ? (l.Clases.B / baseProc) * 100 : 0;
+        let pctC = baseProc > 0 ? (l.Clases.C / baseProc) * 100 : 0;
+        let pctD = baseProc > 0 ? (l.Clases.D / baseProc) * 100 : 0;
+        let pctColaRechazo = baseProc > 0 ? (lbsColaRechazo / baseProc) * 100 : 0;
+        let pctNoAsignado = 0;
+
+        const sumaCinco = pctA + pctB + pctC + pctD + pctColaRechazo;
+        if (baseProc > 0) {
+            if (sumaCinco > 100.01) {
+                const factor = 100 / sumaCinco;
+                pctA *= factor;
+                pctB *= factor;
+                pctC *= factor;
+                pctD *= factor;
+                pctColaRechazo *= factor;
+                pctNoAsignado = 0;
+            } else {
+                pctNoAsignado = Math.max(0, 100 - sumaCinco);
+            }
+        }
+
+        const loteFinal = {
             ...l,
             Clasificacion_Final: clasif,
             Porcentajes_Procesadas: {
@@ -382,6 +465,8 @@ export function consolidarDatos(datasets) {
                 NoAsignado: pctNoAsignado
             }
         };
+        consolidadoMap.set(loteId, loteFinal);
+        return loteFinal;
     });
 
     // 8. Procesar Recepción / Tiempos FIFO de forma aislada para Página 3
@@ -431,7 +516,7 @@ export function consolidarDatos(datasets) {
             }
         }
 
-        const loteCons = consolidado.find((item) => item.Lote === loteId);
+        const loteCons = consolidadoMap.get(loteId);
         const camaroneraNorm = loteCons
             ? loteCons.Camaronera
             : resolveCamaronera(provRaw || '', pisRaw || '', '', '');
@@ -455,6 +540,7 @@ export function consolidarDatos(datasets) {
             Lbs_Descabezar: lbsDesc,
             Espera_Horas: esperaHoras,
             Calidad: loteCons ? loteCons.Calidad : crearLoteBase(loteId).Calidad,
+            Sabores: loteCons ? loteCons.Sabores : crearLoteBase(loteId).Sabores,
             Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A'
         });
     });
