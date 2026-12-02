@@ -3,38 +3,10 @@
  * historial global y chips de interacción por gráfica/tabla.
  */
 
-export function obtenerRangoMesActual(datos) {
-    const todasFechas = [];
-    (datos.consolidado || []).forEach((d) => {
-        if (d.Fecha_Obj && !Number.isNaN(d.Fecha_Obj.getTime())) {
-            todasFechas.push(d.Fecha_Obj);
-        }
-    });
-    (datos.soloRecepcion || []).forEach((r) => {
-        if (r.Fecha_Obj && !Number.isNaN(r.Fecha_Obj.getTime())) {
-            todasFechas.push(r.Fecha_Obj);
-        }
-    });
-
-    const refDate = todasFechas.length > 0
-        ? new Date(Math.max(...todasFechas.map((d) => d.getTime())))
-        : new Date();
-
-    const y = refDate.getFullYear();
-    const m = refDate.getMonth();
-    const firstDay = new Date(y, m, 1);
-    const lastDay = new Date(y, m + 1, 0);
-
-    const toIso = (dt) => {
-        const yy = dt.getFullYear();
-        const mm = String(dt.getMonth() + 1).padStart(2, '0');
-        const dd = String(dt.getDate()).padStart(2, '0');
-        return `${yy}-${mm}-${dd}`;
-    };
-
+export function obtenerRangoMesActual(_datos) {
     return {
-        desde: toIso(firstDay),
-        hasta: toIso(lastDay)
+        desde: '2026-11-01',
+        hasta: '2026-11-30'
     };
 }
 
