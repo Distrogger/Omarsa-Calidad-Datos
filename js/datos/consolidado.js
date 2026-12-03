@@ -120,6 +120,19 @@ function parseFechaHoraTallado(dateStr) {
     const parsed = new Date(clean);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
+function obtenerFechaAnalisisTallado(row) {
+    if (!row) return '';
+    // 1. Buscar explícitamente cualquier columna que contenga "analisis" (con o sin tilde)
+    for (const [k, v] of Object.entries(row)) {
+        const nk = normalizarClaveCol(k);
+        if (nk.includes('analisis') && v !== undefined && v !== null && String(v).trim() !== '') {
+            return String(v).trim();
+        }
+    }
+    // 2. Respaldo solo si "Fecha y hora del análisis" está vacía
+    const respaldo = getVal(row, ['Fecha y hora de creación', 'Fecha y hora de creacion']);
+    return respaldo ? String(respaldo).trim() : '';
+}
 
 function clasificarTipoCosecha(codigoRaw) {
     const code = (codigoRaw || '').trim().toUpperCase();
