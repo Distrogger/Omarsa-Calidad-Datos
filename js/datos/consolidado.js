@@ -1,7 +1,8 @@
 /**
- * Cruce por Lote de las 5 fuentes de datos, regla de Clase D por combustible/otro,
+ * Cruce por Lote de las fuentes de datos, regla de Clase D por combustible/otro,
  * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
- * columna No asignado para cerrar al 100%, más estructura aislada de Recepción FIFO.
+ * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO
+ * y registros de Residuales SO2 (Tallado) cruzados por lote.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
@@ -14,6 +15,7 @@ import {
     alignProcessChronology
 } from '../util/fechas.js';
 import { normalizeCamaroneraName, resolveCamaronera } from './camaroneras.js';
+import { obtenerRangoPPM } from '../paginas/pagina4.js';
 
 function crearLoteBase(loteId) {
     return {
@@ -107,18 +109,46 @@ function leerSumaSabor(row, decSep, incluirPalabras, excluirPalabras = []) {
     return suma;
 }
 
+function parseFechaHoraTallado(dateStr) {
+    if (!dateStr) return null;
+    const clean = String(dateStr).trim();
+    const matchDMY = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (matchDMY) {
+        const [, d, m, y, hh = 0, mm = 0, ss = 0] = matchDMY;
+        return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
+    }
+    const parsed = new Date(clean);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function clasificarTipoCosecha(codigoRaw) {
+    const code = (codigoRaw || '').trim().toUpperCase();
+    if (code === 'CVV' || code === 'CV/SS' || code.includes('CV')) {
+        return { categoria: 'PLANTA', etiqueta: 'Tratado en Planta (Vivo)' };
+    }
+    if (code === 'CS') {
+        return { categoria: 'FINCA', etiqueta: 'Tratado en Camaronera' };
+    }
+    if (code === 'SS') {
+        return { categoria: 'SS', etiqueta: 'Sin Sulfito' };
+    }
+    return { categoria: 'OTRO', etiqueta: code || 'No especificado' };
+}
+
 export function consolidarDatos(datasets) {
     const decLiq = CONFIG_ARCHIVOS.liquidaciones.separadorDecimal;
     const decSab = CONFIG_ARCHIVOS.sabores.separadorDecimal;
     const decMet = CONFIG_ARCHIVOS.metabisulfito.separadorDecimal;
     const decBra = CONFIG_ARCHIVOS.branquias.separadorDecimal;
     const decRec = CONFIG_ARCHIVOS.recepcion.separadorDecimal;
+    const decTal = CONFIG_ARCHIVOS.tallado?.separadorDecimal || '.';
 
     const liqRows = datasets.liquidaciones || [];
     const sabRows = datasets.sabores || [];
     const metRows = datasets.metabisulfito || [];
     const braRows = datasets.branquias || [];
     const recRows = datasets.recepcion || [];
+    const talRows = datasets.tallado || [];
 
     const usSab = detectUSDateFormat(sabRows, ['Fecha de llegada', 'Fecha llegada a planta', 'Fecha llegada']);
     const usMet = detectUSDateFormat(metRows, ['Fecha de llegada']);
@@ -137,9 +167,7 @@ export function consolidarDatos(datasets) {
         const pisRaw = getVal(row, ['Piscina']);
         const lbsRaw = parseNum(getVal(row, ['Libras recibidas total', 'Libras recibidas']), decSab);
 
-        if (!metaPorLote.has(loteId)) {
-            metaPorLote.set(loteId, {});
-        }
+        if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
         if (!m.saborCam && camRaw) m.saborCam = camRaw.toString().trim();
         if (!m.saborPis && pisRaw) m.saborPis = pisRaw.toString().trim();
@@ -155,9 +183,7 @@ export function consolidarDatos(datasets) {
         const pisRaw = getVal(row, ['Piscina']);
         const lbsRaw = parseNum(getVal(row, ['Libras recibidas']), decMet);
 
-        if (!metaPorLote.has(loteId)) {
-            metaPorLote.set(loteId, {});
-        }
+        if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
         if (!m.metCam && camRaw) m.metCam = camRaw.toString().trim();
         if (!m.metPis && pisRaw) m.metPis = pisRaw.toString().trim();
@@ -173,9 +199,7 @@ export function consolidarDatos(datasets) {
         const pisRaw = getVal(row, ['PISC']);
         const lbsRec = parseNum(getVal(row, ['TOTAL RECIBIDO']), decRec);
 
-        if (!metaPorLote.has(loteId)) {
-            metaPorLote.set(loteId, {});
-        }
+        if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
         if (!m.recCam && provRaw) m.recCam = provRaw.toString().trim();
         if (!m.recPis && pisRaw) m.recPis = pisRaw.toString().trim();
@@ -203,13 +227,11 @@ export function consolidarDatos(datasets) {
         const claseRaw = (getVal(row, ['Clase']) || '').toString().trim().toUpperCase();
         const mpLiq = (getVal(row, ['Materia Prima a liquidar']) || '').toString().trim().toUpperCase();
 
-        // Valores de cabecera por lote (se repiten en cada fila de detalle)
         if (lbsRec > l.Libras_Recibidas) l.Libras_Recibidas = lbsRec;
         if (lbsProc > l.Libras_Procesadas) l.Libras_Procesadas = lbsProc;
         if (basura > l.Basura) l.Basura = basura;
         if (rechazo > l.Rechazo) l.Rechazo = rechazo;
 
-        // Valores de detalle por talla/clase
         l.Valor_Total += valorTotal;
 
         const liqCam = (getVal(row, ['Camaronera']) || '').toString().trim();
@@ -257,7 +279,7 @@ export function consolidarDatos(datasets) {
         }
     });
 
-    // 4. Acumular Sabores (entero sobre base 100%, cola en su propia columna)
+    // 4. Acumular Sabores
     const saborAcum = new Map();
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -267,13 +289,11 @@ export function consolidarDatos(datasets) {
         const car = parseNum(getVal(row, ['Sabor caracteristico %']), decSab);
         const carCola = parseNum(getVal(row, ['Sabor caracteristico cola %']), decSab);
 
-        // Tierra entero (sin duplicar con cola)
         const tml = leerSumaSabor(row, decSab, ['tierra', 'entero', 'muy leve']);
         const tl = leerSumaSabor(row, decSab, ['tierra', 'entero', 'leve'], ['muy leve']);
         const tf = leerSumaSabor(row, decSab, ['tierra', 'entero', 'fuerte']);
         const tierraTotal = tml + tl + tf;
 
-        // Combustible + Otro entero (sin duplicar con cola)
         const cml = leerSumaSabor(row, decSab, ['combustible', 'entero', 'muy leve']) +
             leerSumaSabor(row, decSab, ['otro', 'entero', 'muy leve']);
         const cl = leerSumaSabor(row, decSab, ['combustible', 'entero', 'leve'], ['muy leve']) +
@@ -281,11 +301,9 @@ export function consolidarDatos(datasets) {
         const cf = leerSumaSabor(row, decSab, ['combustible', 'entero', 'fuerte']) +
             leerSumaSabor(row, decSab, ['otro', 'entero', 'fuerte']);
 
-        // Combustible + Otro en cola
         const combCola = leerSumaSabor(row, decSab, ['combustible', 'cola']) +
             leerSumaSabor(row, decSab, ['otro', 'cola']);
 
-        // Choclo, Gallinaza y Mangle entero
         const choclo = leerSumaSabor(row, decSab, ['choclo', 'entero']);
         const gallinaza = leerSumaSabor(row, decSab, ['gallinaza', 'entero']);
         const mangle = leerSumaSabor(row, decSab, ['mangle', 'entero']);
@@ -294,21 +312,8 @@ export function consolidarDatos(datasets) {
 
         if (!saborAcum.has(loteId)) {
             saborAcum.set(loteId, {
-                lbs: 0,
-                car: 0,
-                carCola: 0,
-                tierra: 0,
-                comb: 0,
-                combCola: 0,
-                choclo: 0,
-                gallinaza: 0,
-                mangle: 0,
-                tml: 0,
-                tl: 0,
-                tf: 0,
-                cml: 0,
-                cl: 0,
-                cf: 0
+                lbs: 0, car: 0, carCola: 0, tierra: 0, comb: 0, combCola: 0,
+                choclo: 0, gallinaza: 0, mangle: 0, tml: 0, tl: 0, tf: 0, cml: 0, cl: 0, cf: 0
             });
         }
         const acc = saborAcum.get(loteId);
@@ -472,7 +477,7 @@ export function consolidarDatos(datasets) {
         return loteFinal;
     });
 
-    // 8. Procesar Recepción / Tiempos FIFO de forma aislada para Página 3
+    // 8. Procesar Recepción / Tiempos FIFO para Página 3
     const soloRecepcion = [];
     recRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['LOTE', 'Lote']));
@@ -548,8 +553,71 @@ export function consolidarDatos(datasets) {
         });
     });
 
+    // 9. Procesar Residuales SO2 / Tallado (OMICCMI0001_TblPlantaAnalisisDetalle) para Página 4
+    const soloTallado = [];
+    talRows.forEach((row, index) => {
+        const resRaw = getVal(row, ['Resultado']);
+        if (resRaw === undefined || resRaw === null || String(resRaw).trim() === '') return;
+        const resVal = parseNum(resRaw, decTal);
+        if (Number.isNaN(resVal)) return;
+
+        const loteRaw = getVal(row, ['Lote', 'lote']);
+        const loteId = cleanLoteKey(loteRaw) || (loteRaw ? String(loteRaw).trim() : 'Sin lote');
+        const gramVal = parseNum(getVal(row, ['Gramaje']), decTal);
+
+        const fechaTxtRaw = (getVal(row, ['Fecha y hora del análisis', 'Fecha y hora de creación']) || '').toString().trim();
+        const fechaAnalisis = parseFechaHoraTallado(fechaTxtRaw);
+
+        const tipoCosecha = (getVal(row, ['Tipo de Cosecha']) || 'Sin especificar').toString().trim();
+        const clasif = clasificarTipoCosecha(tipoCosecha);
+        const rangoObj = obtenerRangoPPM(resVal);
+
+        const camRaw = (getVal(row, ['Nombre de camaronera', 'Camaronera']) || 'Sin especificar').toString().trim();
+        const pisRaw = (getVal(row, ['Piscina']) || '-').toString().trim();
+        const loteCons = consolidadoMap.get(loteId);
+
+        const camaroneraFinal = loteCons
+            ? loteCons.Camaronera
+            : resolveCamaronera(camRaw, pisRaw, '', '');
+
+        let fechaISO = '';
+        if (fechaAnalisis) {
+            const y = fechaAnalisis.getFullYear();
+            const m = String(fechaAnalisis.getMonth() + 1).padStart(2, '0');
+            const d = String(fechaAnalisis.getDate()).padStart(2, '0');
+            fechaISO = `${y}-${m}-${d}`;
+        } else if (loteCons && loteCons.Fecha_Llegada) {
+            fechaISO = loteCons.Fecha_Llegada;
+        }
+
+        soloTallado.push({
+            id: `REG-${index + 1}`,
+            Lote: loteId,
+            placa: (getVal(row, ['Placa']) || '-').toString().trim() || '-',
+            resultado: resVal,
+            gramaje: gramVal,
+            Camaronera: normalizeCamaroneraName(camaroneraFinal),
+            piscina: pisRaw || '-',
+            logistica: (getVal(row, ['Tipo de logística de pesca']) || 'Sin especificar').toString().trim(),
+            turno: (getVal(row, ['TurnoEnum', 'Turno']) || 'Sin especificar').toString().trim(),
+            metodo: (getVal(row, ['Método', 'Metodo']) || 'Sin especificar').toString().trim(),
+            tipoCosecha,
+            categoriaProceso: clasif.categoria,
+            etiquetaProceso: clasif.etiqueta,
+            rangoId: rangoObj.id,
+            rangoLabel: rangoObj.label,
+            rangoTipo: rangoObj.tipo,
+            timestamp: fechaAnalisis ? fechaAnalisis.getTime() : 0,
+            Fecha_Llegada: fechaISO,
+            fechaTexto: fechaTxtRaw || (loteCons ? loteCons.Fecha_Display : '-'),
+            Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A',
+            Porcentajes_Procesadas: loteCons ? loteCons.Porcentajes_Procesadas : null
+        });
+    });
+
     return {
         consolidado,
-        soloRecepcion
+        soloRecepcion,
+        soloTallado
     };
 }
