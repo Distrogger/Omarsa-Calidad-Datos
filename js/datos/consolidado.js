@@ -578,7 +578,7 @@ export function consolidarDatos(datasets) {
         const loteId = cleanLoteKey(loteRaw) || (loteRaw ? String(loteRaw).trim() : 'Sin lote');
         const gramVal = parseNum(getVal(row, ['Gramaje']), decTal);
 
-        const fechaTxtRaw = (getVal(row, ['Fecha y hora del análisis', 'Fecha y hora de creación']) || '').toString().trim();
+        const fechaTxtRaw = obtenerFechaAnalisisTallado(row);
         const fechaAnalisis = parseFechaHoraTallado(fechaTxtRaw);
 
         const tipoCosecha = (getVal(row, ['Tipo de Cosecha']) || 'Sin especificar').toString().trim();
