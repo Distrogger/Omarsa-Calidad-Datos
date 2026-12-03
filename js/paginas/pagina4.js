@@ -101,7 +101,18 @@ function parseLocalTalladoCSV(file) {
                 const parsed = rows.map((row, index) => {
                     const resVal = parseFloat(String(row['Resultado'] || '').replace(',', '.'));
                     const gramVal = parseFloat(String(row['Gramaje'] || '0').replace(',', '.'));
-                    const fechaAnalisis = parseCustomDate(row['Fecha y hora del análisis']) || parseCustomDate(row['Fecha y hora de creación']);
+
+                    const claveFechaAnalisis = Object.keys(row).find((k) =>
+                        String(k)
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .includes('analisis')
+                    );
+                    const valFechaAnalisis = claveFechaAnalisis ? String(row[claveFechaAnalisis] || '').trim() : '';
+                    const fechaTxtFinal = valFechaAnalisis || String(row['Fecha y hora de creación'] || '').trim();
+                    const fechaAnalisis = parseCustomDate(fechaTxtFinal);
+
                     const tipoCosecha = (row['Tipo de Cosecha'] || 'Sin especificar').trim();
                     const clasif = clasificarTipoCosecha(tipoCosecha);
                     const rangoObj = Number.isNaN(resVal) ? null : obtenerRangoPPM(resVal);
@@ -126,7 +137,7 @@ function parseLocalTalladoCSV(file) {
                         rangoTipo: rangoObj ? rangoObj.tipo : '',
                         timestamp: fechaAnalisis ? fechaAnalisis.getTime() : 0,
                         Fecha_Llegada: toISODateString(fechaAnalisis),
-                        fechaTexto: (row['Fecha y hora del análisis'] || row['Fecha y hora de creación'] || '').trim(),
+                        fechaTexto: fechaTxtFinal,
                         Clasificacion_Final: 'N/A',
                         Porcentajes_Procesadas: null
                     };
@@ -537,10 +548,8 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
         </div>
     `;
 
-    // Renderizar las 5 gráficas desactivando datalabels global
     renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, onActualizarEstado);
 
-    // Eventos UI
     containerEl.querySelectorAll('.p4-tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const proc = btn.dataset.proc;
