@@ -1,5 +1,5 @@
 /**
- * Estado global de filtros, rango por defecto del mes actual,
+ * Estado global de filtros, rango por defecto de noviembre 2026,
  * historial global y chips de interacción por gráfica/tabla.
  */
 
@@ -21,22 +21,43 @@ export function crearEstadoInicial(datos) {
             clase: 'TODAS'
         },
         pagina1: {
-            vistaActiva: 'matriz', // 'matriz' | 'ranking'
+            vistaActiva: 'matriz',
             camaroneraSeleccionada: null,
             claseGrafica: null,
             busquedaMatriz: ''
         },
         pagina2: {
             camaroneraSeleccionada: null,
-            modoTendencia: 'atipicos' // 'atipicos' | 'combustible'
+            modoTendencia: 'atipicos'
         },
         pagina3: {
-            turno: 'TODOS', // 'TODOS' | 'DIA' | 'NOCHE'
-            flujo: 'TODOS', // 'TODOS' | 'DIRECTO' | 'FRACCIONADO'
-            diaSemana: null, // 0..6
-            bloque2h: null, // 0, 2, 4..22
+            turno: 'TODOS',
+            flujo: 'TODOS',
+            diaSemana: null,
+            bloque2h: null,
             loteSeleccionado: null,
-            metricaDispersion: 'defectos' // 'defectos' | 'fresco'
+            metricaDispersion: 'defectos'
+        },
+        pagina4: {
+            procesoSeleccionado: 'ALL',
+            tipoCosecha: 'ALL',
+            metodo: 'ALL',
+            turno: 'ALL',
+            logistica: 'ALL',
+            limiteAlerta: 80,
+            itemSeleccionado: null,
+            loteSeleccionado: null,
+            filtroGrupo: {
+                fecha: null,
+                camaronera: null,
+                metodo: null,
+                turno: null,
+                rangoId: null
+            },
+            busquedaLote: '',
+            ordenTabla: 'FECHA_DESC',
+            paginaActual: 1,
+            tamanoPagina: 50
         }
     };
 }
@@ -62,9 +83,11 @@ export function getFilteredData(datos, estado) {
 
     const consolidadoFiltrado = (datos.consolidado || []).filter(pasaFiltroBase);
     const recepcionFiltrada = (datos.soloRecepcion || []).filter(pasaFiltroBase);
+    const talladoFiltrado = (datos.soloTallado || []).filter(pasaFiltroBase);
 
     return {
         consolidadoFiltrado,
-        recepcionFiltrada
+        recepcionFiltrada,
+        talladoFiltrado
     };
 }
