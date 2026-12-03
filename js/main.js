@@ -10,9 +10,10 @@ import { crearEstadoInicial, obtenerRangoMesActual, getFilteredData } from './es
 import { renderPagina1 } from './paginas/pagina1.js';
 import { renderPagina2 } from './paginas/pagina2.js';
 import { renderPagina3 } from './paginas/pagina3.js';
+import { renderPagina4 } from './paginas/pagina4.js';
 import { escapeHtml } from './util/texto.js';
 
-let datosActuales = { consolidado: [], soloRecepcion: [] };
+let datosActuales = { consolidado: [], soloRecepcion: [], soloTallado: [] };
 let estadoActual = null;
 
 function construirShell() {
@@ -31,7 +32,7 @@ function construirShell() {
                     <button id="nav-pag-1" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">1. Rendimiento y Calidad</button>
                     <button id="nav-pag-2" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">2. Sabores y Combustible</button>
                     <button id="nav-pag-3" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">3. Tiempos FIFO</button>
-                    <button id="nav-pag-4" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">4. Calidad y Pendientes</button>
+                    <button id="nav-pag-4" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">4. Residuales SO₂</button>
 
                     <label class="cursor-pointer px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">
                         <i class="fa-solid fa-upload mr-1"></i>Cargar CSV
@@ -156,6 +157,11 @@ function poblarCamaroneras() {
     (datosActuales.soloRecepcion || []).forEach((r) => {
         if (r.Camaronera && r.Camaronera !== 'Desconocida') setCam.add(r.Camaronera);
     });
+    (datosActuales.soloTallado || []).forEach((t) => {
+        if (t.Camaronera && t.Camaronera !== 'Desconocida' && t.Camaronera !== 'Sin especificar') {
+            setCam.add(t.Camaronera);
+        }
+    });
 
     const ordenadas = Array.from(setCam).sort((a, b) => a.localeCompare(b, 'es'));
     const actual = estadoActual.global.camaronera;
@@ -210,12 +216,7 @@ function renderVista() {
     } else if (estadoActual.paginaActiva === 3) {
         renderPagina3(mainEl, filtrados, estadoActual, actualizarEstado);
     } else {
-        mainEl.innerHTML = `
-            <div class="card p-8 text-center space-y-2">
-                <h2 class="text-base font-bold text-slate-800">Página 4 · Datos de Calidad y Pendientes</h2>
-                <p class="text-xs text-slate-500">Sección reservada para diseño posterior.</p>
-            </div>
-        `;
+        renderPagina4(mainEl, filtrados, estadoActual, actualizarEstado);
     }
 }
 
@@ -236,7 +237,7 @@ async function iniciarApp() {
         );
     } else {
         setMensajeCarga(
-            `Datos cargados: ${datosActuales.consolidado.length} lotes consolidados · ${datosActuales.soloRecepcion.length} registros en recepción FIFO.`
+            `Datos cargados: ${datosActuales.consolidado.length} lotes consolidados · ${datosActuales.soloRecepcion.length} registros en recepción FIFO · ${datosActuales.soloTallado.length} análisis residuales SO₂.`
         );
     }
 
