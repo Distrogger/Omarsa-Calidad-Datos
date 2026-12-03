@@ -44,6 +44,14 @@ export const CONFIG_ARCHIVOS = {
         separadorColumna: ';',
         separadorDecimal: '.',
         opcional: true
+    },
+    tallado: {
+        clave: 'tallado',
+        nombre: 'OMICCMI0001_TblPlantaAnalisisDetalle.csv',
+        rutas: ['./OMICCMI0001_TblPlantaAnalisisDetalle.csv'],
+        separadorColumna: ';',
+        separadorDecimal: '.',
+        opcional: true
     }
 };
 
