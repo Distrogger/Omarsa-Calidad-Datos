@@ -5,7 +5,11 @@
  */
 
 import { escapeHtml } from '../util/texto.js';
-import { formatPct } from '../util/numeros.js';
+
+function formatPct(val, dec = 1) {
+    const num = Number(val);
+    return Number.isFinite(num) ? `${num.toFixed(dec)}%` : '0.0%';
+}
 
 const RANGOS_PPM = [
     { id: '0-40',    label: '0 - 40',    min: 0,        max: 40,       color: '#16a34a', tipo: 'OPTIMO' },
