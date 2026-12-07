@@ -52,6 +52,14 @@ export const CONFIG_ARCHIVOS = {
         separadorColumna: ';',
         separadorDecimal: '.',
         opcional: true
+    },
+    bloqueos: {
+        clave: 'bloqueos',
+        nombre: 'BLOQUEOS.csv',
+        rutas: ['./BLOQUEOS.csv'],
+        separadorColumna: ';',
+        separadorDecimal: '.',
+        opcional: true
     }
 };
 
@@ -85,22 +93,4 @@ export const PALETA_COLORES = {
     gallinaza: '#ec4899',
     alertaCritica: '#dc2626',
     neutroGris: '#94a3b8'
-};
-
-tallado: {
-        clave: 'tallado',
-        nombre: 'OMICCMI0001_TblPlantaAnalisisDetalle.csv',
-        rutas: ['./OMICCMI0001_TblPlantaAnalisisDetalle.csv'],
-        separadorColumna: ';',
-        separadorDecimal: '.',
-        opcional: true
-    },
-    bloqueos: {
-        clave: 'bloqueos',
-        nombre: 'BLOQUEOS.csv',
-        rutas: ['./BLOQUEOS.csv'],
-        separadorColumna: ';',
-        separadorDecimal: '.',
-        opcional: true
-    }
 };
