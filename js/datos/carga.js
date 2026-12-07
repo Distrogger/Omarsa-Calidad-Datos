@@ -14,32 +14,27 @@ function detectarSeparador(texto, separadorConfig) {
     return '';
 }
 
-function parseTextoCSV(texto, delimiterConfig) {
+function parseTextoCSV(texto, delimiterConfig, clave = '') {
     return new Promise((resolve) => {
         if (!window.Papa || !texto) {
             resolve([]);
             return;
         }
         const limpio = texto.replace(/^\uFEFF/, '');
+
+        if (clave === 'bloqueos') {
+            window.Papa.parse(limpio, {
+                delimiter: ';',
+                header: false,
+                skipEmptyLines: false,
+                complete: (results) => resolve(Array.isArray(results.data) ? results.data : []),
+                error: () => resolve([])
+            });
+            return;
+        }
+
         const delim = detectarSeparador(limpio, delimiterConfig);
-
-        window.Papa.parse(limpio, {
-            header: true,
-            delimiter: delim,
-            dynamicTyping: false,
-            skipEmptyLines: 'greedy',
-            complete: (results) => {
-                const rows = Array.isArray(results.data) ? results.data : [];
-                const validas = rows.filter((r) =>
-                    r && Object.values(r).some((v) => v !== null && v !== undefined && String(v).trim() !== '')
-                );
-                resolve(validas);
-            },
-            error: () => resolve([])
-        });
-    });
-}
-
+        // ... resto de tu función parseTextoCSV igual
 async function fetchConRespaldo(rutas) {
     for (const ruta of rutas || []) {
         try {
