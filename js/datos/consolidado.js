@@ -1,8 +1,8 @@
 /**
  * Cruce por Lote de las fuentes de datos, regla de Clase D por combustible/otro,
  * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
- * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO
- * y registros de Residuales SO2 (Tallado) cruzados por lote.
+ * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO,
+ * registros de Residuales SO2 (Tallado) y Lotes Bloqueados cruzados por lote.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
@@ -120,6 +120,7 @@ function parseFechaHoraTallado(dateStr) {
     const parsed = new Date(clean);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
+
 function obtenerFechaAnalisisTallado(row) {
     if (!row) return '';
     // 1. Buscar explícitamente cualquier columna que contenga "analisis" (con o sin tilde)
@@ -146,6 +147,127 @@ function clasificarTipoCosecha(codigoRaw) {
         return { categoria: 'SS', etiqueta: 'Sin Sulfito' };
     }
     return { categoria: 'OTRO', etiqueta: code || 'No especificado' };
+}
+
+function procesarBloqueos(matrix, consolidadoMap) {
+    if (!Array.isArray(matrix) || !matrix.length) {
+        return { registros: [], maxFecha: new Date(), totalPeso: 0 };
+    }
+
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+        const rowStr = (matrix[i] || []).map((c) => String(c || '').trim().toUpperCase());
+        if (rowStr.includes('LOTE') || rowStr.includes('SUMA DE PESOTOTAL') || rowStr.includes('PESOTOTAL')) {
+            headerIdx = i;
+            break;
+        }
+    }
+    if (headerIdx === -1) headerIdx = 0;
+
+    const headers = matrix[headerIdx].map((h, idx) => String(h || `COL_${idx}`).trim());
+    const findCol = (...cands) => {
+        for (const c of cands) {
+            const idx = headers.findIndex((h) => h.toUpperCase() === c.toUpperCase());
+            if (idx !== -1) return idx;
+        }
+        return -1;
+    };
+
+    const idxConfig   = findCol('CONFIG');
+    const idxCliente  = findCol('CLIENTE');
+    const idxOp       = findCol('OP');
+    const idxLote     = findCol('LOTE');
+    const idxTalla    = findCol('TALLA');
+    const idxProceso  = findCol('PROCESO');
+    const idxProducto = findCol('PRODUCTO');
+    const idxMotivo   = findCol('MOTIVO_BLOQUEO', 'MOTIVO BLOQUEO');
+    const idxObs      = findCol('OBSERVACION_BLOQUEO', 'OBSERVACION BLOQUEO');
+    const idxFecha    = findCol('FECHA_PRODUCCION_ALTA', 'FECHA PRODUCCION ALTA', 'FECHA');
+    const idxMaster   = findCol('CUENTA DE MASTER', 'MASTER', 'MASTERS');
+    const idxPeso     = findCol('SUMA DE PESOTOTAL', 'PESOTOTAL', 'PESO TOTAL', 'PESO');
+
+    const decBloq = CONFIG_ARCHIVOS.bloqueos?.separadorDecimal || '.';
+    let lastConfig = '', lastCliente = '', lastOp = '', lastTalla = '', lastProceso = '', lastProducto = '';
+    const registros = [];
+    let maxDt = null;
+
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!row || row.every((c) => c === null || c === undefined || String(c).trim() === '')) continue;
+
+        const firstCell = String(row[0] || '').trim().toLowerCase();
+        if (firstCell.startsWith('total general') || firstCell === 'total') continue;
+
+        const pesoRaw = idxPeso >= 0 ? String(row[idxPeso] || '').trim() : '';
+        const mastersRaw = idxMaster >= 0 ? String(row[idxMaster] || '').trim() : '';
+        const fechaRaw = idxFecha >= 0 ? String(row[idxFecha] || '').trim() : '';
+
+        const peso = pesoRaw ? parseNum(pesoRaw, decBloq) : NaN;
+        const masters = mastersRaw ? parseNum(mastersRaw, decBloq) : NaN;
+        const fParsed = fechaRaw ? parseFechaLlegada(fechaRaw, false) : { iso: '', dateObj: null };
+
+        if (Number.isNaN(peso) && Number.isNaN(masters) && !fParsed.iso) continue;
+
+        if (idxConfig >= 0 && String(row[idxConfig] || '').trim()) lastConfig = String(row[idxConfig]).trim();
+        if (idxCliente >= 0 && String(row[idxCliente] || '').trim()) lastCliente = String(row[idxCliente]).trim();
+        if (idxOp >= 0 && String(row[idxOp] || '').trim()) lastOp = String(row[idxOp]).trim();
+
+        const rawTalla = idxTalla >= 0 ? String(row[idxTalla] || '').trim() : '';
+        const rawProc  = idxProceso >= 0 ? String(row[idxProceso] || '').trim() : '';
+        const rawProd  = idxProducto >= 0 ? String(row[idxProducto] || '').trim() : '';
+
+        if (rawTalla && rawTalla.toLowerCase() !== '(en blanco)') lastTalla = rawTalla;
+        if (rawProc  && rawProc.toLowerCase() !== '(en blanco)')  lastProceso = rawProc;
+        if (rawProd  && rawProd.toLowerCase() !== '(en blanco)')  lastProducto = rawProd;
+
+        const loteRaw = idxLote >= 0 ? String(row[idxLote] || '').trim() : '';
+        const loteKey = (!loteRaw || loteRaw.toLowerCase() === 'nan' || loteRaw.toLowerCase() === '(en blanco)')
+            ? 'SIN LOTE'
+            : cleanLoteKey(loteRaw);
+
+        const loteInfo = loteKey !== 'SIN LOTE' ? consolidadoMap.get(loteKey) : null;
+
+        let tallaNorm = (rawTalla || lastTalla || 'SIN TALLA').toUpperCase();
+        if (tallaNorm === 'PEUQEÑO') tallaNorm = 'PEQUEÑO';
+
+        let procesoNorm = (rawProc || lastProceso || 'SIN PROCESO').toUpperCase();
+        if (procesoNorm === 'HOSO ENTERO') procesoNorm = 'ENTERO HOSO';
+
+        if (fParsed.dateObj && (!maxDt || fParsed.dateObj > maxDt)) maxDt = fParsed.dateObj;
+
+        registros.push({
+            Lote: loteKey,
+            hasLote: loteKey !== 'SIN LOTE',
+            Camaronera: loteInfo ? loteInfo.Camaronera : 'NO IDENTIFICADA',
+            Clasificacion_Final: loteInfo ? loteInfo.Clasificacion_Final : 'N/A',
+            Fecha_Llegada: fParsed.iso,
+            fechaStr: fParsed.iso,
+            fechaObj: fParsed.dateObj,
+            mes: fParsed.iso ? fParsed.iso.slice(0, 7) : 'SIN FECHA',
+            config: lastConfig || 'SIN CONFIG',
+            cliente: lastCliente || 'SIN CLIENTE',
+            op: lastOp || 'SIN OP',
+            talla: tallaNorm,
+            proceso: procesoNorm,
+            producto: rawProd || lastProducto || 'SIN PRODUCTO',
+            motivo: idxMotivo >= 0 ? String(row[idxMotivo] || '').trim() : '',
+            observacion: idxObs >= 0 ? String(row[idxObs] || '').trim() : '',
+            masters: Number.isNaN(masters) ? 0 : masters,
+            peso: Number.isNaN(peso) ? 0 : peso,
+            diasRetenido: 0
+        });
+    }
+
+    const corte = maxDt || new Date();
+    let totalPeso = 0;
+    for (const reg of registros) {
+        totalPeso += reg.peso;
+        if (reg.fechaObj) {
+            reg.diasRetenido = Math.max(0, Math.round((corte - reg.fechaObj) / 86400000));
+        }
+    }
+
+    return { registros, maxFecha: corte, totalPeso };
 }
 
 export function consolidarDatos(datasets) {
@@ -628,9 +750,13 @@ export function consolidarDatos(datasets) {
         });
     });
 
+    // 10. Procesar Lotes Bloqueados (BLOQUEOS.csv) para Página 5
+    const soloBloqueos = procesarBloqueos(datasets.bloqueos, consolidadoMap);
+
     return {
         consolidado,
         soloRecepcion,
-        soloTallado
+        soloTallado,
+        soloBloqueos
     };
 }
