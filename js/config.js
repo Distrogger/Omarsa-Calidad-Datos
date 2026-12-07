@@ -86,3 +86,13 @@ export const PALETA_COLORES = {
     alertaCritica: '#dc2626',
     neutroGris: '#94a3b8'
 };
+
+export const CONFIG_ARCHIVOS = {
+  liquidaciones: { ruta: './OMIPROD0016_tblControlDeLotesTmp.csv', separador: ';', obligatoria: true },
+  sabores:       { ruta: './Sabor_Desglosado_Validado.csv', separador: ';', obligatoria: true },
+  metabisulfito: { ruta: './Metabisulfito_Validado.csv', separador: ';', obligatoria: true },
+  branquias:     { ruta: './Reporte_Branquias_Oscuras.csv', separador: ';', obligatoria: true },
+  recepcion:     { ruta: './INFROMACION RECEPCION.csv', separador: ';', obligatoria: false },
+  tallado:       { ruta: './OMICCMI0001_TblPlantaAnalisisDetalle.csv', separador: ';', obligatoria: false },
+  bloqueos:      { ruta: './BLOQUEOS.csv', separador: ';', obligatoria: false } // <-- NUEVO
+};
