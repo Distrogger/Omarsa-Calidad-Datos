@@ -96,7 +96,7 @@ export async function cargarDatosDesdeServidor() {
     for (const cfg of Object.values(CONFIG_ARCHIVOS)) {
         const texto = await fetchConRespaldo(cfg.rutas);
         if (texto !== null) {
-            datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna);
+            datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna, cfg.clave);
         } else {
             datasets[cfg.clave] = [];
             if (!cfg.opcional) {
@@ -120,9 +120,9 @@ export async function cargarDatosDesdeArchivosLocales(fileList) {
 
     for (const cfg of Object.values(CONFIG_ARCHIVOS)) {
         const archivoMatch = buscarArchivoLocal(cfg, archivosDisponibles);
-        if (archivoMatch) {
+if (archivoMatch) {
             const texto = await archivoMatch.text();
-            datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna);
+            datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna, cfg.clave);
             cargados.push(archivoMatch.name);
         } else {
             datasets[cfg.clave] = [];
