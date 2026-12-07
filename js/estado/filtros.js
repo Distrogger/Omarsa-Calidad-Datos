@@ -58,7 +58,7 @@ export function crearEstadoInicial(datos) {
             ordenTabla: 'FECHA_DESC',
             paginaActual: 1,
             tamanoPagina: 50
-        }
+        },
         pagina5: {
             mes: null,
             cliente: null,
