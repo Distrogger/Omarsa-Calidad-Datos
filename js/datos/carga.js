@@ -1,17 +1,16 @@
 /**
- * Lectura de archivos CSV desde el servidor/repositorio o carga local mediante PapaParse.
+ * Carga y parseo de los archivos CSV desde servidor o subida manual.
+ * Incluye soporte para la matriz dinámica de BLOQUEOS.csv.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
 
-function detectarSeparador(texto, separadorConfig) {
-    if (separadorConfig && separadorConfig !== 'auto') {
-        const primeraLinea = (texto || '').split(/\r?\n/)[0] || '';
-        const escapado = separadorConfig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const cuentaConfig = (primeraLinea.match(new RegExp(escapado, 'g')) || []).length;
-        if (cuentaConfig > 0) return separadorConfig;
-    }
-    return '';
+function detectarSeparador(texto, fallback = ';') {
+    const primeraLinea = (texto.split(/\r?\n/).find((l) => l.trim().length > 0)) || '';
+    const cuentaPuntoYComa = (primeraLinea.match(/;/g) || []).length;
+    const cuentaComa = (primeraLinea.match(/,/g) || []).length;
+    if (cuentaPuntoYComa === 0 && cuentaComa === 0) return fallback;
+    return cuentaPuntoYComa >= cuentaComa ? ';' : ',';
 }
 
 function parseTextoCSV(texto, delimiterConfig, clave = '') {
@@ -22,6 +21,7 @@ function parseTextoCSV(texto, delimiterConfig, clave = '') {
         }
         const limpio = texto.replace(/^\uFEFF/, '');
 
+        // BLOQUEOS.csv es una tabla dinámica con 3 filas de encabezado antes de las cabeceras reales
         if (clave === 'bloqueos') {
             window.Papa.parse(limpio, {
                 delimiter: ';',
@@ -34,59 +34,41 @@ function parseTextoCSV(texto, delimiterConfig, clave = '') {
         }
 
         const delim = detectarSeparador(limpio, delimiterConfig);
-        // ... resto de tu función parseTextoCSV igual
-async function fetchConRespaldo(rutas) {
-    for (const ruta of rutas || []) {
+
+        window.Papa.parse(limpio, {
+            delimiter: delim,
+            header: true,
+            skipEmptyLines: 'greedy',
+            transformHeader: (h) => h.replace(/^\uFEFF/, '').trim(),
+            complete: (results) => resolve(results.data || []),
+            error: () => resolve([])
+        });
+    });
+}
+
+async function fetchPrimerDisponible(rutas) {
+    for (const ruta of rutas) {
         try {
-            const resp = await fetch(ruta, { cache: 'no-store' });
+            const resp = await fetch(`${ruta}?v=${Date.now()}`, { cache: 'no-store' });
             if (resp.ok) {
-                return await resp.text();
+                const texto = await resp.text();
+                if (texto && texto.trim().length > 0) {
+                    return texto;
+                }
             }
         } catch (_err) {
-            // Intentar siguiente ruta candidata
+            // Intentar siguiente ruta
         }
     }
     return null;
 }
 
-function normalizarNombreArchivo(nombre) {
-    return String(nombre || '')
+function normalizarNombreArchivo(str) {
+    return (str || '')
         .toLowerCase()
-        .replace(/\.csv$/i, '')
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
-}
-
-function buscarArchivoLocal(cfg, archivosDisponibles) {
-    const candidatos = [
-        cfg.nombre,
-        ...(cfg.rutas || []).map((r) => r.replace(/^\.?\//, ''))
-    ]
-        .filter(Boolean)
-        .map((n) => n.toLowerCase());
-
-    for (const cand of candidatos) {
-        if (archivosDisponibles.has(cand)) {
-            return archivosDisponibles.get(cand);
-        }
-    }
-
-    const pistas = [
-        cfg.clave,
-        cfg.nombre,
-        ...(cfg.rutas || [])
-    ]
-        .filter(Boolean)
-        .map(normalizarNombreArchivo);
-
-    for (const [nombreOrig, file] of archivosDisponibles.entries()) {
-        const normFile = normalizarNombreArchivo(nombreOrig);
-        if (pistas.some((p) => p && (normFile.includes(p) || p.includes(normFile)))) {
-            return file;
-        }
-    }
-
-    return null;
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
 }
 
 export async function cargarDatosDesdeServidor() {
@@ -94,13 +76,13 @@ export async function cargarDatosDesdeServidor() {
     const faltantesObligatorios = [];
 
     for (const cfg of Object.values(CONFIG_ARCHIVOS)) {
-        const texto = await fetchConRespaldo(cfg.rutas);
+        const texto = await fetchPrimerDisponible(cfg.rutas);
         if (texto !== null) {
             datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna, cfg.clave);
         } else {
             datasets[cfg.clave] = [];
             if (!cfg.opcional) {
-                faltantesObligatorios.push(cfg.nombre || cfg.clave);
+                faltantesObligatorios.push(cfg.nombre);
             }
         }
     }
@@ -109,28 +91,25 @@ export async function cargarDatosDesdeServidor() {
 }
 
 export async function cargarDatosDesdeArchivosLocales(fileList) {
-    const archivosDisponibles = new Map();
-    Array.from(fileList || []).forEach((file) => {
-        archivosDisponibles.set(file.name.toLowerCase(), file);
-    });
-
+    const archivos = Array.from(fileList || []);
     const datasets = {};
     const cargados = [];
-    const noEncontrados = [];
 
     for (const cfg of Object.values(CONFIG_ARCHIVOS)) {
-        const archivoMatch = buscarArchivoLocal(cfg, archivosDisponibles);
-if (archivoMatch) {
+        const esperadoNorm = normalizarNombreArchivo(cfg.nombre.replace(/\.csv$/i, ''));
+        const archivoMatch = archivos.find((f) => {
+            const nombreNorm = normalizarNombreArchivo(f.name.replace(/\.csv$/i, ''));
+            return nombreNorm.includes(esperadoNorm) || esperadoNorm.includes(nombreNorm);
+        });
+
+        if (archivoMatch) {
             const texto = await archivoMatch.text();
             datasets[cfg.clave] = await parseTextoCSV(texto, cfg.separadorColumna, cfg.clave);
             cargados.push(archivoMatch.name);
         } else {
             datasets[cfg.clave] = [];
-            if (!cfg.opcional) {
-                noEncontrados.push(cfg.nombre || cfg.clave);
-            }
         }
     }
 
-    return { datasets, cargados, noEncontrados };
+    return { datasets, cargados };
 }
