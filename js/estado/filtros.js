@@ -59,6 +59,18 @@ export function crearEstadoInicial(datos) {
             paginaActual: 1,
             tamanoPagina: 50
         }
+        pagina5: {
+            mes: null,
+            cliente: null,
+            talla: null,
+            proceso: null,
+            searchQuery: '',
+            viewMode: 'rows',
+            pageSize: 50,
+            currentPage: 1,
+            sortCol: 'peso',
+            sortAsc: false
+        }
     };
 }
 
@@ -84,10 +96,12 @@ export function getFilteredData(datos, estado) {
     const consolidadoFiltrado = (datos.consolidado || []).filter(pasaFiltroBase);
     const recepcionFiltrada = (datos.soloRecepcion || []).filter(pasaFiltroBase);
     const talladoFiltrado = (datos.soloTallado || []).filter(pasaFiltroBase);
+    const bloqueosFiltrados = ((datos.soloBloqueos && datos.soloBloqueos.registros) || []).filter(pasaFiltroBase);
 
     return {
         consolidadoFiltrado,
         recepcionFiltrada,
-        talladoFiltrado
+        talladoFiltrado,
+        bloqueosFiltrados
     };
 }
