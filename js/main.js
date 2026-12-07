@@ -11,9 +11,10 @@ import { renderPagina1 } from './paginas/pagina1.js';
 import { renderPagina2 } from './paginas/pagina2.js';
 import { renderPagina3 } from './paginas/pagina3.js';
 import { renderPagina4 } from './paginas/pagina4.js';
+import { renderPagina5 } from './paginas/pagina5.js';
 import { escapeHtml } from './util/texto.js';
 
-let datosActuales = { consolidado: [], soloRecepcion: [], soloTallado: [] };
+let datosActuales = { consolidado: [], soloRecepcion: [], soloTallado: [], soloBloqueos: { registros: [] } };
 let estadoActual = null;
 
 function construirShell() {
@@ -25,7 +26,7 @@ function construirShell() {
             <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h1 class="text-lg font-bold tracking-wide">OMARSA · Dashboard Gerencial de Calidad y Rendimiento</h1>
-                    <p class="text-xs text-slate-300">Rendimiento industrial, calidad organoléptica, sabores y tiempos FIFO en patio</p>
+                    <p class="text-xs text-slate-300">Rendimiento industrial, calidad organoléptica, sabores, tiempos FIFO, residuales SO₂ y lotes bloqueados</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -33,6 +34,7 @@ function construirShell() {
                     <button id="nav-pag-2" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">2. Sabores y Combustible</button>
                     <button id="nav-pag-3" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">3. Tiempos FIFO</button>
                     <button id="nav-pag-4" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">4. Residuales SO₂</button>
+                    <button id="nav-pag-5" type="button" class="tab-btn px-3.5 py-2 rounded-lg text-xs">5. Lotes Bloqueados</button>
 
                     <label class="cursor-pointer px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">
                         <i class="fa-solid fa-upload mr-1"></i>Cargar CSV
@@ -84,7 +86,7 @@ function construirShell() {
         </section>
     `;
 
-    [1, 2, 3, 4].forEach((num) => {
+    [1, 2, 3, 4, 5].forEach((num) => {
         document.getElementById(`nav-pag-${num}`)?.addEventListener('click', () => {
             actualizarEstado((st) => { st.paginaActiva = num; });
         });
@@ -162,6 +164,11 @@ function poblarCamaroneras() {
             setCam.add(t.Camaronera);
         }
     });
+    ((datosActuales.soloBloqueos && datosActuales.soloBloqueos.registros) || []).forEach((b) => {
+        if (b.Camaronera && b.Camaronera !== 'Desconocida' && b.Camaronera !== 'NO IDENTIFICADA') {
+            setCam.add(b.Camaronera);
+        }
+    });
 
     const ordenadas = Array.from(setCam).sort((a, b) => a.localeCompare(b, 'es'));
     const actual = estadoActual.global.camaronera;
@@ -181,7 +188,7 @@ function sincronizarControlesGlobales() {
     if (hastaEl) hastaEl.value = estadoActual.global.fechaHasta || '';
     if (claseEl) claseEl.value = estadoActual.global.clase || 'TODAS';
 
-    [1, 2, 3, 4].forEach((num) => {
+    [1, 2, 3, 4, 5].forEach((num) => {
         const btn = document.getElementById(`nav-pag-${num}`);
         if (!btn) return;
         if (estadoActual.paginaActiva === num) {
@@ -215,8 +222,10 @@ function renderVista() {
         renderPagina2(mainEl, filtrados, estadoActual, actualizarEstado);
     } else if (estadoActual.paginaActiva === 3) {
         renderPagina3(mainEl, filtrados, estadoActual, actualizarEstado);
-    } else {
+    } else if (estadoActual.paginaActiva === 4) {
         renderPagina4(mainEl, filtrados, estadoActual, actualizarEstado);
+    } else {
+        renderPagina5(mainEl, filtrados, estadoActual, actualizarEstado);
     }
 }
 
@@ -236,8 +245,11 @@ async function iniciarApp() {
             true
         );
     } else {
+        const totalBloqueos = (datosActuales.soloBloqueos && datosActuales.soloBloqueos.registros)
+            ? datosActuales.soloBloqueos.registros.length
+            : 0;
         setMensajeCarga(
-            `Datos cargados: ${datosActuales.consolidado.length} lotes consolidados · ${datosActuales.soloRecepcion.length} registros en recepción FIFO · ${datosActuales.soloTallado.length} análisis residuales SO₂.`
+            `Datos cargados: ${datosActuales.consolidado.length} lotes consolidados · ${datosActuales.soloRecepcion.length} registros en recepción FIFO · ${datosActuales.soloTallado.length} análisis residuales SO₂ · ${totalBloqueos} registros bloqueados.`
         );
     }
 
