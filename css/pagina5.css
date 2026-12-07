@@ -1,0 +1,287 @@
+#modulo-p5-bloqueos {
+    --p5-primary: #14466b;
+    --p5-primary-soft: #e8f1f8;
+    --p5-accent: #d96b27;
+    --p5-success: #1e7e5a;
+    --p5-danger: #b83227;
+    --p5-border: #e2e8f0;
+    --p5-text: #0f172a;
+    --p5-muted: #64748b;
+    font-family: inherit;
+    color: var(--p5-text);
+}
+
+#modulo-p5-bloqueos .p5-header {
+    background: linear-gradient(135deg, #0f172a 0%, #14466b 100%);
+    color: #ffffff;
+    padding: 18px 22px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+#modulo-p5-bloqueos .p5-header h2 {
+    margin: 0 0 4px 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+#modulo-p5-bloqueos .p5-header p {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #cbd5e1;
+}
+
+#modulo-p5-bloqueos .p5-chips-bar {
+    background: #ffffff;
+    border: 1px solid var(--p5-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+#modulo-p5-bloqueos .p5-chips-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--p5-muted);
+    text-transform: uppercase;
+}
+
+#modulo-p5-bloqueos .p5-chip {
+    background: var(--p5-primary-soft);
+    color: var(--p5-primary);
+    border: 1px solid #bfdbfe;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#modulo-p5-bloqueos .p5-chip:hover {
+    background: #dbeafe;
+}
+
+#modulo-p5-bloqueos .p5-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+#modulo-p5-bloqueos .p5-kpi-card {
+    background: #ffffff;
+    border: 1px solid var(--p5-border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    border-left: 4px solid var(--p5-primary);
+}
+
+#modulo-p5-bloqueos .p5-kpi-card.accent { border-left-color: var(--p5-accent); }
+#modulo-p5-bloqueos .p5-kpi-card.danger { border-left-color: var(--p5-danger); }
+#modulo-p5-bloqueos .p5-kpi-card.success { border-left-color: var(--p5-success); }
+
+#modulo-p5-bloqueos .p5-kpi-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--p5-muted);
+    margin-bottom: 6px;
+}
+
+#modulo-p5-bloqueos .p5-kpi-value {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: var(--p5-text);
+    line-height: 1.1;
+}
+
+#modulo-p5-bloqueos .p5-kpi-sub {
+    font-size: 0.74rem;
+    color: var(--p5-muted);
+    margin-top: 6px;
+}
+
+#modulo-p5-bloqueos .p5-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+@media (max-width: 900px) {
+    #modulo-p5-bloqueos .p5-charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+#modulo-p5-bloqueos .p5-chart-card {
+    background: #ffffff;
+    border: 1px solid var(--p5-border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+#modulo-p5-bloqueos .p5-chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    gap: 8px;
+}
+
+#modulo-p5-bloqueos .p5-chart-header h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--p5-text);
+}
+
+#modulo-p5-bloqueos .p5-chart-hint {
+    font-size: 0.7rem;
+    color: var(--p5-muted);
+}
+
+#modulo-p5-bloqueos .p5-chart-container {
+    position: relative;
+    height: 270px;
+    width: 100%;
+}
+
+#modulo-p5-bloqueos .p5-table-card {
+    background: #ffffff;
+    border: 1px solid var(--p5-border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+#modulo-p5-bloqueos .p5-table-toolbar {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--p5-border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+#modulo-p5-bloqueos .p5-table-toolbar h3 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+}
+
+#modulo-p5-bloqueos .p5-table-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+#modulo-p5-bloqueos .p5-table-controls input,
+#modulo-p5-bloqueos .p5-table-controls select {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+#modulo-p5-bloqueos .p5-table-wrapper {
+    overflow-x: auto;
+    max-height: 540px;
+}
+
+#modulo-p5-bloqueos table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    text-align: left;
+}
+
+#modulo-p5-bloqueos thead th {
+    background: #0f172a;
+    color: #f8fafc;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    padding: 10px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    white-space: nowrap;
+}
+
+#modulo-p5-bloqueos tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+}
+
+#modulo-p5-bloqueos tbody tr:hover {
+    background: #f8fafc;
+}
+
+#modulo-p5-bloqueos .p5-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+#modulo-p5-bloqueos .p5-badge-warn { background: #fef3c7; color: #b45309; }
+#modulo-p5-bloqueos .p5-badge-high { background: #fee2e2; color: #b91c1c; }
+#modulo-p5-bloqueos .p5-badge-ok   { background: #dcfce7; color: #15803d; }
+
+#modulo-p5-bloqueos .p5-pagination-bar {
+    padding: 12px 16px;
+    border-top: 1px solid var(--p5-border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.78rem;
+    color: var(--p5-muted);
+}
+
+#modulo-p5-bloqueos .p5-page-buttons {
+    display: flex;
+    gap: 6px;
+}
+
+#modulo-p5-bloqueos .p5-btn-page,
+#modulo-p5-bloqueos .p5-btn-reset {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+#modulo-p5-bloqueos .p5-btn-page:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+#modulo-p5-bloqueos .p5-btn-reset {
+    background: #f1f5f9;
+    color: #0f172a;
+}
