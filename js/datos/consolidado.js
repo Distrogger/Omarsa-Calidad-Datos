@@ -1,8 +1,9 @@
 /**
  * Cruce por Lote de las fuentes de datos, regla de Clase D por combustible/otro,
  * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
- * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO,
- * registros de Residuales SO2 (Tallado) y Lotes Bloqueados cruzados por lote.
+ * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO
+ * (con desdoblamiento por fracción/convoy), registros de Residuales SO2 (Tallado)
+ * y Lotes Bloqueados cruzados por lote.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
@@ -43,7 +44,10 @@ function crearLoteBase(loteId) {
             melanosis_pond: 0,
             mancha_leve_pond: 0,
             mancha_fuerte_pond: 0,
-            hongo_leve_pond: 0
+            hongo_leve_pond: 0,
+            hepatopancreas_pond: 0,
+            cabeza_naranja_pond: 0,
+            mudado_pond: 0
         },
         Sabores: {
             lbs_muestra: 0,
@@ -66,6 +70,7 @@ function crearLoteBase(loteId) {
             boml: null,
             bol: null,
             bof: null,
+            total: null,
             tiene_dato: false
         }
     };
@@ -109,6 +114,51 @@ function leerSumaSabor(row, decSep, incluirPalabras, excluirPalabras = []) {
     return suma;
 }
 
+function formatearHoraCorta(dt) {
+    if (!dt || Number.isNaN(dt.getTime())) return '-';
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const mm = String(dt.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
+function extraerConvoysDeFila(row, fechaBase, usRec, decRec) {
+    const keys = Object.keys(row || {});
+    const convoys = [];
+
+    for (let idx = 1; idx <= 6; idx++) {
+        const hrCol = keys.find((k) => normalizarClaveCol(k) === `hr lleg ${idx}`);
+        if (!hrCol) continue;
+        const hrRaw = row[hrCol];
+        if (hrRaw === undefined || hrRaw === null || String(hrRaw).trim() === '') continue;
+
+        let lbsVal = 0;
+        const convoyNamed = keys.find((k) => normalizarClaveCol(k) === `convoy ${idx}`);
+        if (convoyNamed) {
+            lbsVal = parseNum(row[convoyNamed], decRec);
+        } else {
+            const colPos = keys.indexOf(hrCol);
+            if (colPos >= 0 && colPos + 1 < keys.length) {
+                const nextKey = keys[colPos + 1];
+                const nkNext = normalizarClaveCol(nextKey);
+                if (!nkNext.startsWith('hr lleg') && !nkNext.includes('total')) {
+                    lbsVal = parseNum(row[nextKey], decRec);
+                }
+            }
+        }
+
+        const dtRaw = buildConsolidatedTimestamp(fechaBase, hrRaw, usRec);
+        if (dtRaw || lbsVal > 0) {
+            convoys.push({
+                num: idx,
+                hrRaw: String(hrRaw).trim(),
+                dtLlegada: dtRaw,
+                libras: lbsVal
+            });
+        }
+    }
+    return convoys;
+}
+
 function parseFechaHoraTallado(dateStr) {
     if (!dateStr) return null;
     const clean = String(dateStr).trim();
@@ -123,14 +173,12 @@ function parseFechaHoraTallado(dateStr) {
 
 function obtenerFechaAnalisisTallado(row) {
     if (!row) return '';
-    // 1. Buscar explícitamente cualquier columna que contenga "analisis" (con o sin tilde)
     for (const [k, v] of Object.entries(row)) {
         const nk = normalizarClaveCol(k);
         if (nk.includes('analisis') && v !== undefined && v !== null && String(v).trim() !== '') {
             return String(v).trim();
         }
     }
-    // 2. Respaldo solo si "Fecha y hora del análisis" está vacía
     const respaldo = getVal(row, ['Fecha y hora de creación', 'Fecha y hora de creacion']);
     return respaldo ? String(respaldo).trim() : '';
 }
@@ -331,7 +379,7 @@ export function consolidarDatos(datasets) {
         if (!loteId) return;
         const fParsed = parseFechaLlegada(getVal(row, ['FECHA']), usRec);
         const provRaw = getVal(row, ['PROVEEDOR']);
-        const pisRaw = getVal(row, ['PISC']);
+        const pisRaw = getVal(row, ['PISCINA', 'PISC']);
         const lbsRec = parseNum(getVal(row, ['TOTAL RECIBIDO']), decRec);
 
         if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
@@ -414,7 +462,7 @@ export function consolidarDatos(datasets) {
         }
     });
 
-    // 4. Acumular Sabores
+    // 4. Acumular Sabores (manteniendo suma de Combustible + Otros)
     const saborAcum = new Map();
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -489,7 +537,7 @@ export function consolidarDatos(datasets) {
         l.Sabores.cf = acc.cf / acc.lbs;
     });
 
-    // 5. Acumular Calidad Física (Metabisulfito)
+    // 5. Acumular Calidad Física (Metabisulfito + Hepatopáncreas, Cabeza Naranja, Muda, Ataque Bacteriano)
     const calAcum = new Map();
     metRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -500,16 +548,25 @@ export function consolidarDatos(datasets) {
         const meta = parseNum(getVal(row, ['Porcentaje de metabisulfito (%)', 'Porcentaje de metabisulfito']), decMet);
         const flacido = parseNum(getVal(row, ['E. flacido (%)', 'E. flacido']), decMet);
         const cabFloja = parseNum(getVal(row, ['E. cabeza floja (%)', 'E. cabeza floja']), decMet);
-        const cabDesp = parseNum(getVal(row, ['E. cabeza desprendida (%)', 'E. cabeza desprendida']), decMet);
+        const cabDesp = parseNum(getVal(row, ['E. cabeza desprendida (%)', 'E. cabeza desprendida', 'E. cabeza descolgada (%)', 'E. cabeza descolgada']), decMet);
         const melanosis = parseNum(getVal(row, ['E. melanosis (%)', 'E. melanosis']), decMet);
         const manchaLeve = parseNum(getVal(row, ['E. mancha leve (%)', 'E. mancha leve']), decMet);
         const manchaFuerte = parseNum(getVal(row, ['E. mancha fuerte (%)', 'E. mancha fuerte']), decMet);
         const hongoLeve = parseNum(getVal(row, ['E. hongo/bacteria leve (%)', 'E. hongo/bacteria leve']), decMet);
+        const hepato = parseNum(getVal(row, [
+            'E. hepato páncreas reventado (%)',
+            'E. hepato páncreas reventado',
+            'E. hepato pancreas reventado (%)',
+            'E. hepato pancreas reventado'
+        ]), decMet);
+        const cabNaranja = parseNum(getVal(row, ['E. cabeza naranja (%)', 'E. cabeza naranja']), decMet);
+        const mudado = parseNum(getVal(row, ['E. mudado (%)', 'E. mudado']), decMet);
 
         if (!calAcum.has(loteId)) {
             calAcum.set(loteId, {
                 lbs: 0, fresco: 0, meta: 0, flacido: 0, cabFloja: 0,
-                cabDesp: 0, melanosis: 0, manchaLeve: 0, manchaFuerte: 0, hongoLeve: 0
+                cabDesp: 0, melanosis: 0, manchaLeve: 0, manchaFuerte: 0,
+                hongoLeve: 0, hepato: 0, cabNaranja: 0, mudado: 0
             });
         }
         const acc = calAcum.get(loteId);
@@ -523,6 +580,9 @@ export function consolidarDatos(datasets) {
         acc.manchaLeve += manchaLeve * lbs;
         acc.manchaFuerte += manchaFuerte * lbs;
         acc.hongoLeve += hongoLeve * lbs;
+        acc.hepato += hepato * lbs;
+        acc.cabNaranja += cabNaranja * lbs;
+        acc.mudado += mudado * lbs;
     });
 
     calAcum.forEach((acc, loteId) => {
@@ -538,16 +598,23 @@ export function consolidarDatos(datasets) {
         l.Calidad.mancha_leve_pond = acc.manchaLeve / acc.lbs;
         l.Calidad.mancha_fuerte_pond = acc.manchaFuerte / acc.lbs;
         l.Calidad.hongo_leve_pond = acc.hongoLeve / acc.lbs;
+        l.Calidad.hepatopancreas_pond = acc.hepato / acc.lbs;
+        l.Calidad.cabeza_naranja_pond = acc.cabNaranja / acc.lbs;
+        l.Calidad.mudado_pond = acc.mudado / acc.lbs;
     });
 
-    // 6. Incorporar Branquias Oscuras
+    // 6. Incorporar Branquias Oscuras (individual y unificada)
     braRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId || !lotesMap.has(loteId)) return;
         const l = lotesMap.get(loteId);
-        l.Branquias.boml = parseNum(getVal(row, ['BOML (Muy Leve %)', 'BOML']), decBra);
-        l.Branquias.bol = parseNum(getVal(row, ['BOL (Leve %)', 'BOL']), decBra);
-        l.Branquias.bof = parseNum(getVal(row, ['BOF (Fuerte %)', 'BOF']), decBra);
+        const boml = parseNum(getVal(row, ['BOML (Muy Leve %)', 'BOML']), decBra);
+        const bol = parseNum(getVal(row, ['BOL (Leve %)', 'BOL']), decBra);
+        const bof = parseNum(getVal(row, ['BOF (Fuerte %)', 'BOF']), decBra);
+        l.Branquias.boml = boml;
+        l.Branquias.bol = bol;
+        l.Branquias.bof = bof;
+        l.Branquias.total = boml + bol + bof;
         l.Branquias.tiene_dato = true;
     });
 
@@ -612,15 +679,25 @@ export function consolidarDatos(datasets) {
         return loteFinal;
     });
 
-    // 8. Procesar Recepción / Tiempos FIFO para Página 3
+    // 8. Procesar Recepción / Tiempos FIFO para Página 3 (desdoblando lotes fraccionados por convoy/llegada)
+    const filasPorLote = new Map();
+    recRows.forEach((row) => {
+        const loteId = cleanLoteKey(getVal(row, ['LOTE', 'Lote']));
+        if (!loteId) return;
+        filasPorLote.set(loteId, (filasPorLote.get(loteId) || 0) + 1);
+    });
+
     const soloRecepcion = [];
+    const contadorFraccionLote = new Map();
+
     recRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['LOTE', 'Lote']));
         if (!loteId) return;
 
-        const fParsed = parseFechaLlegada(getVal(row, ['FECHA']), usRec);
+        const fechaRaw = getVal(row, ['FECHA']);
+        const fParsed = parseFechaLlegada(fechaRaw, usRec);
         const provRaw = getVal(row, ['PROVEEDOR']);
-        const pisRaw = getVal(row, ['PISC']);
+        const pisRaw = getVal(row, ['PISCINA', 'PISC']);
         const turno = (getVal(row, ['TURNO']) || '-').toString().trim().toUpperCase();
         const totalRec = parseNum(getVal(row, ['TOTAL RECIBIDO']), decRec);
         const lbsDia = parseNum(getVal(row, ['LBS DIA']), decRec);
@@ -628,60 +705,162 @@ export function consolidarDatos(datasets) {
         const lbsPatio = parseNum(getVal(row, ['LBS EN PATIO']), decRec);
         const lbsDesc = parseNum(getVal(row, ['LBS ENVIADAS A DESCABEZAR']), decRec);
 
-        const dtLlegada = buildConsolidatedTimestamp(getVal(row, ['FECHA']), getVal(row, ['HORA LLEGA']), usRec);
+        const dtLlegadaBase = buildConsolidatedTimestamp(fechaRaw, getVal(row, ['HORA LLEGA']), usRec);
         const dtProcDiaRaw = buildConsolidatedTimestamp(getVal(row, ['FECHA DE PROCESO']), getVal(row, ['HORA PROCESO']), usRec);
         const dtProcNocheRaw = buildConsolidatedTimestamp(getVal(row, ['FECHA DE PROCESO2']), getVal(row, ['HORA PROCESO2']), usRec);
 
-        const dtProcDia = alignProcessChronology(dtProcDiaRaw, dtLlegada);
-        const dtProcNoche = alignProcessChronology(dtProcNocheRaw, dtLlegada);
+        const dtProcDia = alignProcessChronology(dtProcDiaRaw, dtLlegadaBase);
+        const dtProcNoche = alignProcessChronology(dtProcNocheRaw, dtLlegadaBase);
 
+        const convoys = extraerConvoysDeFila(row, fechaRaw, usRec, decRec);
         const tieneDia = lbsDia > 0 || Boolean(dtProcDia);
         const tieneNoche = lbsNoche > 0 || Boolean(dtProcNoche);
-        const flujo = (tieneDia && tieneNoche) ? 'FRACCIONADO' : 'DIRECTO';
+        const multiplesFilas = (filasPorLote.get(loteId) || 0) > 1;
+        const esFraccionado = convoys.length > 1 || (tieneDia && tieneNoche) || multiplesFilas;
+        const flujo = esFraccionado ? 'FRACCIONADO' : 'DIRECTO';
 
-        let esperaHoras = null;
-        if (dtLlegada) {
+        const loteCons = consolidadoMap.get(loteId);
+        const camaroneraNorm = normalizeCamaroneraName(
+            loteCons
+                ? loteCons.Camaronera
+                : resolveCamaronera(provRaw || '', pisRaw || '', '', '')
+        );
+
+        const calcularEsperaContraProcesos = (dtLleg) => {
+            if (!dtLleg) return { espera: null, dtProcRef: dtProcDia || dtProcNoche || null };
             const candidatos = [];
             if (dtProcDia && lbsDia > 0) candidatos.push({ dt: dtProcDia, lbs: lbsDia });
             if (dtProcNoche && lbsNoche > 0) candidatos.push({ dt: dtProcNoche, lbs: lbsNoche });
             if (candidatos.length === 0 && dtProcDia) candidatos.push({ dt: dtProcDia, lbs: totalRec || 1 });
             if (candidatos.length === 0 && dtProcNoche) candidatos.push({ dt: dtProcNoche, lbs: totalRec || 1 });
 
-            if (candidatos.length > 0) {
-                const totalLbsPond = candidatos.reduce((acc, c) => acc + Math.max(c.lbs, 0), 0);
-                if (totalLbsPond > 0) {
-                    const sumaHrsLbs = candidatos.reduce((acc, c) => {
-                        const diff = (c.dt.getTime() - dtLlegada.getTime()) / 3600000;
-                        return acc + (Math.max(0, diff) * Math.max(c.lbs, 0));
-                    }, 0);
-                    esperaHoras = sumaHrsLbs / totalLbsPond;
-                }
-            }
+            if (candidatos.length === 0) return { espera: null, dtProcRef: null };
+
+            const validos = candidatos
+                .map((c) => {
+                    const dtAligned = alignProcessChronology(c.dt, dtLleg) || c.dt;
+                    const diff = Math.max(0, (dtAligned.getTime() - dtLleg.getTime()) / 3600000);
+                    return { dt: dtAligned, lbs: Math.max(c.lbs, 0), diff };
+                });
+
+            const totalLbsPond = validos.reduce((acc, c) => acc + c.lbs, 0);
+            const espera = totalLbsPond > 0
+                ? validos.reduce((acc, c) => acc + (c.diff * c.lbs), 0) / totalLbsPond
+                : validos[0].diff;
+
+            return { espera, dtProcRef: validos[0].dt };
+        };
+
+        // Si existen múltiples convoys (HR LLEG 1..6), crear una fila por cada fracción de llegada
+        if (convoys.length > 1) {
+            convoys.forEach((cv) => {
+                const nFrac = (contadorFraccionLote.get(loteId) || 0) + 1;
+                contadorFraccionLote.set(loteId, nFrac);
+
+                const dtLleg = alignProcessChronology(cv.dtLlegada, dtLlegadaBase) || cv.dtLlegada || dtLlegadaBase;
+                const { espera, dtProcRef } = calcularEsperaContraProcesos(dtLleg);
+                const lbsEmbarque = cv.libras > 0 ? cv.libras : (totalRec / convoys.length);
+
+                soloRecepcion.push({
+                    Lote: loteId,
+                    Fraccion_Label: `Tanda ${nFrac} (Convoy ${cv.num})`,
+                    Hora_Llegada_Display: dtLleg ? formatearHoraCorta(dtLleg) : cv.hrRaw,
+                    Hora_Proceso_Display: dtProcRef ? formatearHoraCorta(dtProcRef) : '-',
+                    Fecha_Llegada: fParsed.iso,
+                    Fecha_Display: fParsed.display,
+                    Fecha_Obj: fParsed.dateObj,
+                    Hora_Llegada_Obj: dtLleg,
+                    Dia_Semana: dtLleg ? dtLleg.getDay() : null,
+                    Hora_Bloque_2h: dtLleg ? Math.floor(dtLleg.getHours() / 2) * 2 : null,
+                    Turno: turno,
+                    Flujo: flujo,
+                    Camaronera: camaroneraNorm,
+                    Piscina: (pisRaw || '-').toString().trim() || '-',
+                    Total_Recibido: lbsEmbarque,
+                    Lbs_Dia: lbsDia,
+                    Lbs_Noche: lbsNoche,
+                    Lbs_Patio: lbsPatio,
+                    Lbs_Descabezar: lbsDesc,
+                    Espera_Horas: espera,
+                    Calidad: loteCons ? loteCons.Calidad : crearLoteBase(loteId).Calidad,
+                    Sabores: loteCons ? loteCons.Sabores : crearLoteBase(loteId).Sabores,
+                    Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A'
+                });
+            });
+            return;
         }
 
-        const loteCons = consolidadoMap.get(loteId);
-        const camaroneraNorm = loteCons
-            ? loteCons.Camaronera
-            : resolveCamaronera(provRaw || '', pisRaw || '', '', '');
+        // Caso 1 convoy o fila única: si tiene dos tandas de proceso (Día + Noche) sin desglose de convoy, desdoblar por tanda
+        if (convoys.length <= 1 && tieneDia && tieneNoche && dtProcDia && dtProcNoche) {
+            const dtLleg = convoys[0]?.dtLlegada || dtLlegadaBase;
+            const hrLlegTxt = dtLleg ? formatearHoraCorta(dtLleg) : (convoys[0]?.hrRaw || '-');
+            const tandas = [
+                { turnoTanda: 'DIA', dtProc: dtProcDia, lbs: lbsDia > 0 ? lbsDia : totalRec / 2 },
+                { turnoTanda: 'NOCHE', dtProc: dtProcNoche, lbs: lbsNoche > 0 ? lbsNoche : totalRec / 2 }
+            ];
+
+            tandas.forEach((t) => {
+                const nFrac = (contadorFraccionLote.get(loteId) || 0) + 1;
+                contadorFraccionLote.set(loteId, nFrac);
+                const espera = dtLleg ? Math.max(0, (t.dtProc.getTime() - dtLleg.getTime()) / 3600000) : null;
+
+                soloRecepcion.push({
+                    Lote: loteId,
+                    Fraccion_Label: `Tanda ${nFrac} (${t.turnoTanda})`,
+                    Hora_Llegada_Display: hrLlegTxt,
+                    Hora_Proceso_Display: formatearHoraCorta(t.dtProc),
+                    Fecha_Llegada: fParsed.iso,
+                    Fecha_Display: fParsed.display,
+                    Fecha_Obj: fParsed.dateObj,
+                    Hora_Llegada_Obj: dtLleg,
+                    Dia_Semana: dtLleg ? dtLleg.getDay() : null,
+                    Hora_Bloque_2h: dtLleg ? Math.floor(dtLleg.getHours() / 2) * 2 : null,
+                    Turno: t.turnoTanda,
+                    Flujo: flujo,
+                    Camaronera: camaroneraNorm,
+                    Piscina: (pisRaw || '-').toString().trim() || '-',
+                    Total_Recibido: t.lbs,
+                    Lbs_Dia: lbsDia,
+                    Lbs_Noche: lbsNoche,
+                    Lbs_Patio: lbsPatio,
+                    Lbs_Descabezar: lbsDesc,
+                    Espera_Horas: espera,
+                    Calidad: loteCons ? loteCons.Calidad : crearLoteBase(loteId).Calidad,
+                    Sabores: loteCons ? loteCons.Sabores : crearLoteBase(loteId).Sabores,
+                    Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A'
+                });
+            });
+            return;
+        }
+
+        // Caso estándar (Directo o fila repetida de un lote fraccionado)
+        const nFrac = (contadorFraccionLote.get(loteId) || 0) + 1;
+        contadorFraccionLote.set(loteId, nFrac);
+        const dtLleg = convoys[0]?.dtLlegada || dtLlegadaBase;
+        const { espera, dtProcRef } = calcularEsperaContraProcesos(dtLleg);
+        const lbsEmbarque = (convoys[0]?.libras > 0 && totalRec <= 0) ? convoys[0].libras : totalRec;
 
         soloRecepcion.push({
             Lote: loteId,
+            Fraccion_Label: esFraccionado ? `Tanda ${nFrac}` : 'Única (Directo)',
+            Hora_Llegada_Display: dtLleg ? formatearHoraCorta(dtLleg) : (convoys[0]?.hrRaw || '-'),
+            Hora_Proceso_Display: dtProcRef ? formatearHoraCorta(dtProcRef) : '-',
             Fecha_Llegada: fParsed.iso,
             Fecha_Display: fParsed.display,
             Fecha_Obj: fParsed.dateObj,
-            Hora_Llegada_Obj: dtLlegada,
-            Dia_Semana: dtLlegada ? dtLlegada.getDay() : null,
-            Hora_Bloque_2h: dtLlegada ? Math.floor(dtLlegada.getHours() / 2) * 2 : null,
+            Hora_Llegada_Obj: dtLleg,
+            Dia_Semana: dtLleg ? dtLleg.getDay() : null,
+            Hora_Bloque_2h: dtLleg ? Math.floor(dtLleg.getHours() / 2) * 2 : null,
             Turno: turno,
             Flujo: flujo,
-            Camaronera: normalizeCamaroneraName(camaroneraNorm),
+            Camaronera: camaroneraNorm,
             Piscina: (pisRaw || '-').toString().trim() || '-',
-            Total_Recibido: totalRec,
+            Total_Recibido: lbsEmbarque,
             Lbs_Dia: lbsDia,
             Lbs_Noche: lbsNoche,
             Lbs_Patio: lbsPatio,
             Lbs_Descabezar: lbsDesc,
-            Espera_Horas: esperaHoras,
+            Espera_Horas: espera,
             Calidad: loteCons ? loteCons.Calidad : crearLoteBase(loteId).Calidad,
             Sabores: loteCons ? loteCons.Sabores : crearLoteBase(loteId).Sabores,
             Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A'
