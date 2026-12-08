@@ -1,5 +1,5 @@
 /**
- * Renderizado de tablas, mapa de calor FIFO, exportación CSV y escape de celdas.
+ * Renderizado de tablas, exportación CSV y escape de celdas.
  */
 
 import { escapeHtml } from '../util/texto.js';
@@ -45,15 +45,18 @@ export function renderTablaMatriz(containerId, filas) {
             <td class="px-3 py-2 text-slate-600">${escapeHtml(f.fecha)}</td>
             <td class="px-3 py-2 text-slate-800">${escapeHtml(f.camaronera)}</td>
             <td class="px-3 py-2 text-slate-600">${escapeHtml(f.piscina)}</td>
-            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.frescoSanoPct, 1))}</td>
+            <td class="px-3 py-2 text-right font-mono text-slate-700">${escapeHtml(formatearLibras(f.librasRecibidas))}</td>
+            <td class="px-3 py-2 text-right font-semibold text-emerald-700">${escapeHtml(formatearPorcentaje(f.frescoSanoPct, 1))}</td>
             <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.flacidoPct, 1))}</td>
             <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.cabFlojaPct, 1))}</td>
-            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.melanosisPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.hepatopancreasPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.cabezaNaranjaPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.mudadoPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.ataqueBactPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.branquiasOscurasPct, 1))}</td>
             <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.tierraPct, 1))}</td>
+            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.chocloPct, 1))}</td>
             <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.combustiblePct, 2))}</td>
-            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.bomlPct, 1))}</td>
-            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.bolPct, 1))}</td>
-            <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(f.bofPct, 1))}</td>
             <td class="px-3 py-2 text-right font-semibold text-emerald-700">${escapeHtml(formatearPorcentaje(f.pctA, 1))}</td>
             <td class="px-3 py-2 text-right font-semibold text-amber-700">${escapeHtml(formatearPorcentaje(f.pctTalla, 1))}</td>
             <td class="px-3 py-2 text-right font-semibold text-rose-700">${escapeHtml(formatearPorcentaje(f.pctC, 1))}</td>
@@ -65,22 +68,25 @@ export function renderTablaMatriz(containerId, filas) {
 
     el.innerHTML = `
         <div class="table-container">
-            <table class="w-full text-left border-collapse">
+            <table class="w-full text-left border-collapse whitespace-nowrap">
                 <thead>
                     <tr class="text-[11px] uppercase">
                         <th class="px-3 py-2.5">Lote</th>
                         <th class="px-3 py-2.5">Fecha</th>
                         <th class="px-3 py-2.5">Camaronera</th>
                         <th class="px-3 py-2.5">Piscina</th>
-                        <th class="px-3 py-2.5 text-right">Fresco %</th>
+                        <th class="px-3 py-2.5 text-right">Libras Recibidas</th>
+                        <th class="px-3 py-2.5 text-right">% Fresco Sano</th>
                         <th class="px-3 py-2.5 text-right">Flácido %</th>
                         <th class="px-3 py-2.5 text-right">Cab. Floja %</th>
-                        <th class="px-3 py-2.5 text-right">Melanosis %</th>
+                        <th class="px-3 py-2.5 text-right">Hepatopáncreas Rev. %</th>
+                        <th class="px-3 py-2.5 text-right">Cabeza Naranja %</th>
+                        <th class="px-3 py-2.5 text-right">Muda %</th>
+                        <th class="px-3 py-2.5 text-right">Ataque Bact. %</th>
+                        <th class="px-3 py-2.5 text-right">Branquias Oscuras %</th>
                         <th class="px-3 py-2.5 text-right">Tierra %</th>
+                        <th class="px-3 py-2.5 text-right">Sabor Choclo %</th>
                         <th class="px-3 py-2.5 text-right">Combust. %</th>
-                        <th class="px-3 py-2.5 text-right">BOML %</th>
-                        <th class="px-3 py-2.5 text-right">BOL %</th>
-                        <th class="px-3 py-2.5 text-right">BOF %</th>
                         <th class="px-3 py-2.5 text-right">% Clase A<br><span class="text-[9px] font-normal text-slate-300">(% sobre Libras Procesadas)</span></th>
                         <th class="px-3 py-2.5 text-right">% Talla<br><span class="text-[9px] font-normal text-slate-300">(% sobre Libras Procesadas)</span></th>
                         <th class="px-3 py-2.5 text-right">% Clase C<br><span class="text-[9px] font-normal text-slate-300">(% sobre Libras Procesadas)</span></th>
@@ -245,84 +251,6 @@ export function renderTablaRankingSabores(containerId, filas, camaroneraResaltad
     });
 }
 
-export function renderMapaCalorEspera(containerId, bloques2h, filasMapa, seleccion, onSelectDia, onSelectCelda) {
-    const el = document.getElementById(containerId);
-    if (!el) return;
-
-    if (!filasMapa || filasMapa.length === 0) {
-        el.innerHTML = `<div class="p-6 text-center text-sm text-slate-500">Sin registros horarios suficientes para construir el mapa de calor.</div>`;
-        return;
-    }
-
-    const headersHtml = `
-        <div class="text-[11px] font-bold text-slate-500 px-2 py-1">Día</div>
-        ${bloques2h.map((h) => `
-            <div class="text-[11px] font-bold text-slate-500 text-center py-1">
-                ${String(h).padStart(2, '0')}-${String(h + 2).padStart(2, '0')}
-            </div>
-        `).join('')}
-    `;
-
-    const bodyHtml = filasMapa.map((fila) => {
-        const diaSel = seleccion.diaSemana === fila.diaIdx ? 'bg-sky-100 text-sky-900 font-bold rounded' : 'text-slate-700 font-semibold';
-        const diaBtn = `<button type="button" data-dia="${fila.diaIdx}" class="hm-dia-btn w-full text-left px-2 py-1.5 text-xs ${diaSel}">${escapeHtml(fila.diaNombre)}</button>`;
-
-        const celdasHtml = fila.celdas.map((c) => {
-            if (c.numLotes === 0) {
-                return `<div class="heatmap-cell bg-slate-50 text-slate-300 cursor-default">-</div>`;
-            }
-
-            let bgStyle = 'background-color: #e2e8f0; color: #1e293b;';
-            if (c.muestraBaja) {
-                bgStyle = 'background-color: #e2e8f0; color: #475569;';
-            } else if (c.esCritica) {
-                bgStyle = 'background-color: #fee2e2; color: #991b1b; border-color: #f87171;';
-            } else if (c.esperaProm !== null) {
-                const intensity = Math.min(1, Math.max(0.15, c.esperaProm / 8));
-                const alpha = (0.18 + intensity * 0.55).toFixed(2);
-                bgStyle = `background-color: rgba(2, 132, 199, ${alpha}); color: ${intensity > 0.55 ? '#ffffff' : '#0f172a'};`;
-            }
-
-            const isSelected = seleccion.diaSemana === c.diaIdx && seleccion.bloque2h === c.bloque2h;
-            const selClass = isSelected ? 'selected' : '';
-            const textoPrincipal = c.muestraBaja
-                ? `${c.esperaProm !== null ? c.esperaProm.toFixed(1) + 'h' : '-'}<br><span class="text-[10px]">muestra baja</span>`
-                : `${c.esperaProm !== null ? c.esperaProm.toFixed(1) + 'h' : '-'}<br><span class="text-[10px]">${c.numLotes} lotes</span>`;
-
-            const titleTooltip = `${c.diaNombre} ${c.etiquetaBloque} | Espera prom: ${c.esperaProm !== null ? c.esperaProm.toFixed(1) + ' h' : '-'} | Lotes: ${c.numLotes} | Libras: ${formatearLibras(c.libras)} | Fresco y Sano: ${c.frescoProm.toFixed(1)}% | Flácido+Cab.Floja: ${c.flacFlojaProm.toFixed(1)}%`;
-
-            return `
-                <div data-dia="${c.diaIdx}" data-bloque="${c.bloque2h}" title="${escapeHtml(titleTooltip)}" class="hm-celda heatmap-cell ${selClass}" style="${bgStyle}">
-                    ${textoPrincipal}
-                </div>
-            `;
-        }).join('');
-
-        return diaBtn + celdasHtml;
-    }).join('');
-
-    el.innerHTML = `<div class="overflow-x-auto"><div class="heatmap-grid">${headersHtml}${bodyHtml}</div></div>`;
-
-    el.querySelectorAll('.hm-dia-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const d = parseInt(btn.getAttribute('data-dia'), 10);
-            if (!Number.isNaN(d) && typeof onSelectDia === 'function') {
-                onSelectDia(d);
-            }
-        });
-    });
-
-    el.querySelectorAll('.hm-celda').forEach((cell) => {
-        cell.addEventListener('click', () => {
-            const d = parseInt(cell.getAttribute('data-dia'), 10);
-            const b = parseInt(cell.getAttribute('data-bloque'), 10);
-            if (!Number.isNaN(d) && !Number.isNaN(b) && typeof onSelectCelda === 'function') {
-                onSelectCelda(d, b);
-            }
-        });
-    });
-}
-
 export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
     const el = document.getElementById(containerId);
     if (!el) return;
@@ -334,8 +262,14 @@ export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
 
     const cuerpo = filas.map((r) => {
         const sel = loteSeleccionado === r.Lote ? 'row-selected' : '';
+        const esFrac = r.Flujo === 'FRACCIONADO';
+        const flujoBadge = esFrac
+            ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">FRACCIONADO</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-semibold">DIRECTO</span>`;
+
         const defFlacFloja = (r.Calidad?.flacido_pond || 0) + (r.Calidad?.cab_floja_pond || 0);
         const defDespMel = (r.Calidad?.cab_desprendida_pond || 0) + (r.Calidad?.melanosis_pond || 0);
+
         return `
             <tr class="border-b border-slate-100 hover:bg-slate-50 text-xs ${sel}">
                 <td class="px-3 py-2 font-semibold text-slate-800">${escapeHtml(r.Lote)}</td>
@@ -343,9 +277,12 @@ export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
                 <td class="px-3 py-2 text-slate-800">${escapeHtml(r.Camaronera)}</td>
                 <td class="px-3 py-2 text-slate-600">${escapeHtml(r.Piscina)}</td>
                 <td class="px-3 py-2 text-center">${escapeHtml(r.Turno)}</td>
-                <td class="px-3 py-2 text-center">${escapeHtml(r.Flujo)}</td>
-                <td class="px-3 py-2 text-right">${escapeHtml(formatearLibras(r.Total_Recibido))}</td>
-                <td class="px-3 py-2 text-right font-semibold text-sky-800">${escapeHtml(formatearHorasMinutos(r.Espera_Horas))}</td>
+                <td class="px-3 py-2 text-center">${flujoBadge}</td>
+                <td class="px-3 py-2 text-center font-medium text-slate-700">${escapeHtml(r.Fraccion_Label || 'Única')}</td>
+                <td class="px-3 py-2 text-center font-mono text-slate-700">${escapeHtml(r.Hora_Llegada_Display || '-')}</td>
+                <td class="px-3 py-2 text-center font-mono text-slate-600">${escapeHtml(r.Hora_Proceso_Display || '-')}</td>
+                <td class="px-3 py-2 text-right font-mono">${escapeHtml(formatearLibras(r.Total_Recibido))}</td>
+                <td class="px-3 py-2 text-right font-bold text-sky-800">${escapeHtml(formatearHorasMinutos(r.Espera_Horas))}</td>
                 <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(r.Calidad?.fresco_sano_pond || 0, 1))}</td>
                 <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(defFlacFloja, 1))}</td>
                 <td class="px-3 py-2 text-right">${escapeHtml(formatearPorcentaje(defDespMel, 1))}</td>
@@ -355,7 +292,7 @@ export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
 
     el.innerHTML = `
         <div class="table-container">
-            <table class="w-full text-left border-collapse">
+            <table class="w-full text-left border-collapse whitespace-nowrap">
                 <thead>
                     <tr class="text-[11px] uppercase">
                         <th class="px-3 py-2.5">Lote</th>
@@ -364,9 +301,12 @@ export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
                         <th class="px-3 py-2.5">Piscina</th>
                         <th class="px-3 py-2.5 text-center">Turno</th>
                         <th class="px-3 py-2.5 text-center">Flujo</th>
-                        <th class="px-3 py-2.5 text-right">Total Recibido</th>
+                        <th class="px-3 py-2.5 text-center">Fracción / Tanda</th>
+                        <th class="px-3 py-2.5 text-center">Hora Llegada</th>
+                        <th class="px-3 py-2.5 text-center">Hora Proceso</th>
+                        <th class="px-3 py-2.5 text-right">Libras Embarque</th>
                         <th class="px-3 py-2.5 text-right">Espera FIFO</th>
-                        <th class="px-3 py-2.5 text-right">Fresco y Sano %</th>
+                        <th class="px-3 py-2.5 text-right">% Fresco Sano</th>
                         <th class="px-3 py-2.5 text-right">Flácido+Cab.Floja %</th>
                         <th class="px-3 py-2.5 text-right">Cab.Desp+Melanosis %</th>
                     </tr>
