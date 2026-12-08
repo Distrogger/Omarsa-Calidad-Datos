@@ -89,7 +89,6 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
         });
     }
 
-    // Chips activos de interacción
     const chipsEl = document.getElementById('p1-chips');
     const chips = [];
     if (p1.camaroneraSeleccionada) {
@@ -164,16 +163,18 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
                 exportarFilasACSV(
                     'matriz_organoleptica_omarsa.csv',
                     [
-                        'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Fresco %', 'Flácido %',
-                        'Cab. Floja %', 'Melanosis %', 'Tierra %', 'Combustible %',
-                        'BOML %', 'BOL %', 'BOF %', '% Clase A', '% Talla', '% Clase C',
-                        '% Clase D', '% Cola/Rechazo', 'No asignado'
+                        'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Libras Recibidas',
+                        '% Fresco Sano', 'Flácido %', 'Cab. Floja %', 'Hepatopáncreas Rev. %',
+                        'Cabeza Naranja %', 'Muda %', 'Ataque Bact. %', 'Branquias Oscuras %',
+                        'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Talla',
+                        '% Clase C', '% Clase D', '% Cola/Rechazo', 'No asignado'
                     ],
                     filasMatriz.map((f) => [
-                        f.lote, f.fecha, f.camaronera, f.piscina,
+                        f.lote, f.fecha, f.camaronera, f.piscina, Math.round(f.librasRecibidas),
                         f.frescoSanoPct.toFixed(1), f.flacidoPct.toFixed(1), f.cabFlojaPct.toFixed(1),
-                        f.melanosisPct.toFixed(1), f.tierraPct.toFixed(1), f.combustiblePct.toFixed(2),
-                        f.bomlPct.toFixed(1), f.bolPct.toFixed(1), f.bofPct.toFixed(1),
+                        f.hepatopancreasPct.toFixed(1), f.cabezaNaranjaPct.toFixed(1), f.mudadoPct.toFixed(1),
+                        f.ataqueBactPct.toFixed(1), f.branquiasOscurasPct.toFixed(1), f.tierraPct.toFixed(1),
+                        f.chocloPct.toFixed(1), f.combustiblePct.toFixed(2),
                         f.pctA.toFixed(1), f.pctTalla.toFixed(1), f.pctC.toFixed(1),
                         f.pctD.toFixed(1), f.pctColaRechazo.toFixed(1), f.pctNoAsignado.toFixed(1)
                     ])
