@@ -28,7 +28,8 @@ export function crearEstadoInicial(datos) {
         },
         pagina2: {
             camaroneraSeleccionada: null,
-            modoTendencia: 'atipicos'
+            modoTendencia: 'atipicos',
+            busquedaMatriz: ''
         },
         pagina3: {
             turno: 'TODOS',
@@ -36,6 +37,7 @@ export function crearEstadoInicial(datos) {
             diaSemana: null,
             bloque2h: null,
             loteSeleccionado: null,
+            busquedaLote: '',
             metricaDispersion: 'defectos'
         },
         pagina4: {
