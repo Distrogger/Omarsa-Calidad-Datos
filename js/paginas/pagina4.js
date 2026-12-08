@@ -13,12 +13,9 @@ function formatPct(val, dec = 1) {
 
 const RANGOS_PPM = [
     { id: '0-40',    label: '0 - 40',    min: 0,        max: 40,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '40-50',   label: '40 - 50',   min: 40,       max: 50,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '50-60',   label: '50 - 60',   min: 50,       max: 60,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '60-70',   label: '60 - 70',   min: 60,       max: 70,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '70-80',   label: '70 - 80',   min: 70,       max: 80.0001,  color: '#f59e0b', tipo: 'OBJETIVO' },
-    { id: '80-90',   label: '80 - 90',   min: 80.0001,  max: 90,       color: '#dc2626', tipo: 'ALTO' },
-    { id: '90-100',  label: '90 - 100',  min: 90,       max: 100,      color: '#dc2626', tipo: 'ALTO' },
+    { id: '40-60',   label: '40 - 60',   min: 40,       max: 60,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '60-80',   label: '60 - 80',   min: 60,       max: 80.0001,  color: '#f59e0b', tipo: 'OBJETIVO' },
+    { id: '80-100',  label: '80 - 100',  min: 80.0001,  max: 100,      color: '#dc2626', tipo: 'ALTO' },
     { id: '100-120', label: '100 - 120', min: 100,      max: 120,      color: '#dc2626', tipo: 'ALTO' },
     { id: '>120',    label: '> 120',     min: 120,      max: Infinity, color: '#991b1b', tipo: 'ALTO' }
 ];
@@ -241,8 +238,8 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     const avgPlanta = arrPlanta.length ? (arrPlanta.reduce((a, b) => a + b, 0) / arrPlanta.length) : 0;
     const avgFinca = arrFinca.length ? (arrFinca.reduce((a, b) => a + b, 0) / arrFinca.length) : 0;
 
-    const enRango70_80 = total > 0 ? datosParaKPIs.filter((d) => d.rangoId === '70-80').length : 0;
-    const pctRango70_80 = total > 0 ? (enRango70_80 / total) * 100 : 0;
+    const enRango60_80 = total > 0 ? datosParaKPIs.filter((d) => d.rangoId === '60-80').length : 0;
+    const pctRango60_80 = total > 0 ? (enRango60_80 / total) * 100 : 0;
 
     const alertas = total > 0 ? datosParaKPIs.filter((d) => d.resultado > threshold).length : 0;
     const pctAlertas = total > 0 ? (alertas / total) * 100 : 0;
@@ -266,7 +263,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
         chips.push(`<div class="p4-chip alert-chip" data-chip="rango">Rango: ${escapeHtml(fg.rangoId)} ppm <span>✕</span></div>`);
     }
 
-    // Tabla con cruce de porcentajes por clase (como Matriz Organoléptica en Página 1)
+    // Tabla
     let filasTabla = [...datosFiltrados];
     if (p4.loteSeleccionado) {
         filasTabla = filasTabla.filter((r) => r.Lote === p4.loteSeleccionado);
@@ -299,7 +296,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
             let estadoTexto = 'Óptimo';
             if (r.rangoTipo === 'OBJETIVO') {
                 estadoBadgeClass = 'p4-badge-warn';
-                estadoTexto = 'Objetivo (70-80)';
+                estadoTexto = 'Objetivo (60-80)';
             } else if (r.resultado > threshold || r.rangoTipo === 'ALTO') {
                 estadoBadgeClass = 'p4-badge-high';
                 estadoTexto = 'Fuera Óptimo';
@@ -417,9 +414,9 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                     <div class="p4-kpi-sub">${arrFinca.length.toLocaleString()} muestras (CS)</div>
                 </div>
                 <div class="p4-kpi-card warn">
-                    <div class="p4-kpi-title">Incidencia Rango 70–80 ppm</div>
-                    <div class="p4-kpi-value">${pctRango70_80.toFixed(1)}%</div>
-                    <div class="p4-kpi-sub">${enRango70_80.toLocaleString()} muestras en rango objetivo</div>
+                    <div class="p4-kpi-title">Incidencia Rango 60–80 ppm</div>
+                    <div class="p4-kpi-value">${pctRango60_80.toFixed(1)}%</div>
+                    <div class="p4-kpi-sub">${enRango60_80.toLocaleString()} muestras en rango objetivo</div>
                 </div>
                 <div class="p4-kpi-card">
                     <div class="p4-kpi-title">% Sobre ${threshold} ppm (Fuera Óptimo)</div>
@@ -475,8 +472,8 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                         <span class="p4-chart-hint">Clic en barra para filtrar por rango</span>
                     </div>
                     <div class="p4-range-legend">
-                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#16a34a;"></span> Óptimo (&lt; 70 ppm)</span>
-                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#f59e0b;"></span> Objetivo (70–80 ppm)</span>
+                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#16a34a;"></span> Óptimo (&lt; 60 ppm)</span>
+                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#f59e0b;"></span> Objetivo (60–80 ppm)</span>
                         <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#dc2626;"></span> Fuera Óptimo (&gt; 80 ppm)</span>
                     </div>
                     <div class="p4-chart-container" style="height: 254px;">
@@ -855,9 +852,9 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
         }
     });
 
-    // 4. Dispersión Gramaje vs Residual
+    // 4. Dispersión Gramaje vs Residual (filtrando valores atípicos > 100g)
     const scatterPoints = datosFiltrados
-        .filter((d) => d.gramaje > 0)
+        .filter((d) => d.gramaje > 0 && d.gramaje <= 100)
         .map((d) => ({
             x: d.gramaje,
             y: d.resultado,
@@ -921,7 +918,7 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
         }
     });
 
-    // 5. Incidencia Porcentual por Rangos PPM
+    // 5. Incidencia Porcentual por Rangos PPM (de 20 en 20)
     const datosRango = getFilteredDataset(baseRecords, p4, { ignorarGrupo: 'rango' });
     const totalMuestrasRango = datosRango.length;
 
@@ -937,7 +934,7 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
     });
 
     const rangoBorderColors = conteosPorRango.map((r) => {
-        if (r.id === '70-80') return '#b45309';
+        if (r.id === '60-80') return '#b45309';
         return r.id === p4.filtroGrupo.rangoId ? '#0f172a' : 'transparent';
     });
 
