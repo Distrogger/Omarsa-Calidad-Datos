@@ -1,10 +1,12 @@
 /**
- * Orquestación de la Página 2: Sabores y Combustible.
+ * Orquestación de la Página 2: Sabores y Combustible + Matriz Organoléptica.
  */
 
 import { calcularAnalisisSabores } from '../agregaciones/sabores.js';
+import { calcularFilasMatriz } from '../agregaciones/matriz.js';
 import { renderKpisPagina2 } from '../render/kpis.js';
 import { renderGraficaDonaSabores, renderGraficaTopCombustible, renderGraficaTendenciaSabores } from '../render/graficas.js';
+import { renderTablaMatriz, exportarFilasACSV } from '../render/tablas.js';
 import { escapeHtml } from '../util/texto.js';
 
 function formatearEstadoBadge(estadoTexto) {
@@ -148,6 +150,19 @@ export function renderPagina2(containerEl, datosFiltrados, estado, onCambiarEsta
                 <h2 class="text-sm font-bold text-slate-700 mb-3">Ranking por Calidad de Sabor</h2>
                 <div id="p2-ranking-sabores"></div>
             </div>
+
+            <div class="card p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm font-bold text-slate-700">Matriz Organoléptica y Sensorial por Lote</h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="p2-buscador-matriz" type="text" value="${escapeHtml(p2.busquedaMatriz || '')}" placeholder="Buscar lote, camaronera o piscina..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-64">
+                        <button id="p2-export-matriz" type="button" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
+                            <i class="fa-solid fa-file-csv mr-1"></i>Exportar CSV
+                        </button>
+                    </div>
+                </div>
+                <div id="p2-matriz-organoleptica"></div>
+            </div>
         </div>
     `;
 
@@ -168,6 +183,44 @@ export function renderPagina2(containerEl, datosFiltrados, estado, onCambiarEsta
     renderGraficaTopCombustible('chart-top-combustible', analisis.topCombustible, p2.camaroneraSeleccionada, toggleCam);
     renderGraficaTendenciaSabores('chart-tendencia-sabores', analisis.tendencia);
     renderTablaRankingSaboresOriginal('p2-ranking-sabores', analisis.ranking, p2.camaroneraSeleccionada, toggleCam);
+
+    const filasMatrizP2 = calcularFilasMatriz(lotes, {
+        camaroneraFiltro: p2.camaroneraSeleccionada,
+        textoBusqueda: p2.busquedaMatriz || ''
+    });
+    renderTablaMatriz('p2-matriz-organoleptica', filasMatrizP2);
+
+    document.getElementById('p2-buscador-matriz')?.addEventListener('input', (e) => {
+        const val = e.target.value;
+        p2.busquedaMatriz = val;
+        const actualizadas = calcularFilasMatriz(lotes, {
+            camaroneraFiltro: p2.camaroneraSeleccionada,
+            textoBusqueda: val
+        });
+        renderTablaMatriz('p2-matriz-organoleptica', actualizadas);
+    });
+
+    document.getElementById('p2-export-matriz')?.addEventListener('click', () => {
+        exportarFilasACSV(
+            'matriz_organoleptica_sabores_omarsa.csv',
+            [
+                'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Libras Recibidas',
+                '% Fresco Sano', 'Flácido %', 'Cab. Floja %', 'Hepatopáncreas Rev. %',
+                'Cabeza Naranja %', 'Muda %', 'Ataque Bact. %', 'Branquias Oscuras %',
+                'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Talla',
+                '% Clase C', '% Clase D', '% Cola/Rechazo', 'No asignado'
+            ],
+            filasMatrizP2.map((f) => [
+                f.lote, f.fecha, f.camaronera, f.piscina, Math.round(f.librasRecibidas),
+                f.frescoSanoPct.toFixed(1), f.flacidoPct.toFixed(1), f.cabFlojaPct.toFixed(1),
+                f.hepatopancreasPct.toFixed(1), f.cabezaNaranjaPct.toFixed(1), f.mudadoPct.toFixed(1),
+                f.ataqueBactPct.toFixed(1), f.branquiasOscurasPct.toFixed(1), f.tierraPct.toFixed(1),
+                f.chocloPct.toFixed(1), f.combustiblePct.toFixed(2),
+                f.pctA.toFixed(1), f.pctTalla.toFixed(1), f.pctC.toFixed(1),
+                f.pctD.toFixed(1), f.pctColaRechazo.toFixed(1), f.pctNoAsignado.toFixed(1)
+            ])
+        );
+    });
 
     document.getElementById('p2-clear-cam')?.addEventListener('click', () => {
         onCambiarEstado((st) => { st.pagina2.camaroneraSeleccionada = null; });
