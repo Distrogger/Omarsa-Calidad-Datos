@@ -1,14 +1,13 @@
 /**
  * Orquestación de la Página 3: Tiempos de Espera FIFO y Calidad.
+ * Incluye buscador por Lote y desglose por tanda/fracción de llegada.
  */
 
 import { calcularAnalisisEsperaFIFO } from '../agregaciones/espera.js';
 import { renderKpisPagina3 } from '../render/kpis.js';
-import { renderMapaCalorEspera, renderTablaDetalladaFIFO, exportarFilasACSV } from '../render/tablas.js';
+import { renderTablaDetalladaFIFO, exportarFilasACSV } from '../render/tablas.js';
 import { renderGraficaDispersionEspera } from '../render/graficas.js';
 import { escapeHtml } from '../util/texto.js';
-
-const NOMBRES_DIA = { 0: 'Domingo', 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado' };
 
 export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEstado) {
     const p3 = estado.pagina3;
@@ -18,6 +17,10 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
         <div class="space-y-5">
             <div class="card p-4 flex flex-wrap items-center justify-between gap-4">
                 <div class="flex flex-wrap items-center gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Buscar Lote</label>
+                        <input id="p3-buscador-lote" type="text" value="${escapeHtml(p3.busquedaLote || '')}" placeholder="Ej: 1472966..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-48">
+                    </div>
                     <div>
                         <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Turno</label>
                         <select id="p3-filtro-turno" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg">
@@ -43,14 +46,6 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
 
             <div id="p3-titular" class="card px-4 py-3 text-sm font-semibold text-slate-800"></div>
 
-            <div class="card p-4 space-y-2">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-700">Mapa de Calor de Espera FIFO por Día y Franja Horaria (2h)</h2>
-                    <span class="text-[11px] text-slate-500">Rojo: espera promedio &gt; 8h (&ge; 3 lotes) · Gris: muestra baja (&lt; 3 lotes)</span>
-                </div>
-                <div id="p3-mapa-calor"></div>
-            </div>
-
             <div class="card p-4 space-y-3" id="p3-card-dispersion">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-bold text-slate-700">Dispersión Espera FIFO (horas) vs. Calidad</h2>
@@ -63,8 +58,8 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
             </div>
 
             <div class="card p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-700">Monitoreo FIFO y Defectos por Lote</h2>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm font-bold text-slate-700">Monitoreo FIFO y Desglose por Tanda / Llegada de Lote</h2>
                     <button id="p3-export-csv" type="button" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
                         <i class="fa-solid fa-file-csv mr-1"></i>Exportar CSV
                     </button>
@@ -77,33 +72,12 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
     const analisis = calcularAnalisisEsperaFIFO(recepcion, {
         turno: p3.turno,
         flujo: p3.flujo,
-        diaSemana: p3.diaSemana,
-        bloque2h: p3.bloque2h,
         loteSeleccionado: p3.loteSeleccionado,
+        busquedaLote: p3.busquedaLote,
         metricaDispersion: p3.metricaDispersion
     });
 
     renderKpisPagina3('p3-kpis', 'p3-titular', analisis.kpis, analisis.titularResumen);
-
-    renderMapaCalorEspera(
-        'p3-mapa-calor',
-        analisis.bloques2h,
-        analisis.filasMapaCalor,
-        { diaSemana: p3.diaSemana, bloque2h: p3.bloque2h },
-        (diaIdx) => {
-            onCambiarEstado((st) => {
-                st.pagina3.diaSemana = st.pagina3.diaSemana === diaIdx ? null : diaIdx;
-                st.pagina3.bloque2h = null;
-            });
-        },
-        (diaIdx, bloque) => {
-            onCambiarEstado((st) => {
-                const mismo = st.pagina3.diaSemana === diaIdx && st.pagina3.bloque2h === bloque;
-                st.pagina3.diaSemana = mismo ? null : diaIdx;
-                st.pagina3.bloque2h = mismo ? null : bloque;
-            });
-        }
-    );
 
     renderGraficaDispersionEspera('chart-dispersion-fifo', analisis.dispersion, p3.loteSeleccionado, (lote) => {
         onCambiarEstado((st) => {
@@ -114,26 +88,17 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
     document.getElementById('p3-card-dispersion')?.addEventListener('dblclick', () => {
         onCambiarEstado((st) => {
             st.pagina3.loteSeleccionado = null;
-            st.pagina3.diaSemana = null;
-            st.pagina3.bloque2h = null;
         });
     });
 
     renderTablaDetalladaFIFO('p3-tabla-fifo', analisis.tablaDetallada, p3.loteSeleccionado);
 
-    // Chips activos
     const chips = [];
-    if (p3.diaSemana !== null && p3.diaSemana !== undefined) {
-        const nomDia = NOMBRES_DIA[p3.diaSemana] || p3.diaSemana;
-        if (p3.bloque2h !== null && p3.bloque2h !== undefined) {
-            const hStr = `${String(p3.bloque2h).padStart(2, '0')}:00–${String(p3.bloque2h + 2).padStart(2, '0')}:00`;
-            chips.push({ key: 'franja', label: `Franja: ${nomDia} ${hStr} ✕` });
-        } else {
-            chips.push({ key: 'dia', label: `Día: ${nomDia} ✕` });
-        }
-    }
     if (p3.loteSeleccionado) {
-        chips.push({ key: 'lote', label: `Lote: ${p3.loteSeleccionado} ✕` });
+        chips.push({ key: 'lote', label: `Lote seleccionado: ${p3.loteSeleccionado} ✕` });
+    }
+    if (p3.busquedaLote) {
+        chips.push({ key: 'busqueda', label: `Filtro Lote: "${p3.busquedaLote}" ✕` });
     }
 
     const chipsEl = document.getElementById('p3-chips');
@@ -148,17 +113,24 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
             btn.addEventListener('click', () => {
                 const k = btn.getAttribute('data-chip');
                 onCambiarEstado((st) => {
-                    if (k === 'franja' || k === 'dia') {
-                        st.pagina3.diaSemana = null;
-                        st.pagina3.bloque2h = null;
-                    }
-                    if (k === 'lote') {
-                        st.pagina3.loteSeleccionado = null;
-                    }
+                    if (k === 'lote') st.pagina3.loteSeleccionado = null;
+                    if (k === 'busqueda') st.pagina3.busquedaLote = '';
                 });
             });
         });
     }
+
+    document.getElementById('p3-buscador-lote')?.addEventListener('input', (e) => {
+        const val = e.target.value;
+        onCambiarEstado((st) => {
+            st.pagina3.busquedaLote = val;
+        });
+        const inp = document.getElementById('p3-buscador-lote');
+        if (inp) {
+            inp.focus();
+            inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+    });
 
     document.getElementById('p3-filtro-turno')?.addEventListener('change', (e) => {
         const val = e.target.value;
@@ -180,10 +152,15 @@ export function renderPagina3(containerEl, datosFiltrados, estado, onCambiarEsta
 
     document.getElementById('p3-export-csv')?.addEventListener('click', () => {
         exportarFilasACSV(
-            'monitoreo_fifo_omarsa.csv',
-            ['Lote', 'Fecha', 'Camaronera', 'Piscina', 'Turno', 'Flujo', 'Total Recibido', 'Espera Horas', 'Fresco y Sano %', 'Flácido+Cab.Floja %', 'Cab.Desp+Melanosis %'],
+            'monitoreo_fifo_fraccionado_omarsa.csv',
+            [
+                'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Turno', 'Flujo',
+                'Fracción / Tanda', 'Hora Llegada', 'Hora Proceso', 'Libras Embarque',
+                'Espera Horas', '% Fresco Sano', 'Flácido+Cab.Floja %', 'Cab.Desp+Melanosis %'
+            ],
             analisis.tablaDetallada.map((r) => [
                 r.Lote, r.Fecha_Display, r.Camaronera, r.Piscina, r.Turno, r.Flujo,
+                r.Fraccion_Label || 'Única', r.Hora_Llegada_Display || '-', r.Hora_Proceso_Display || '-',
                 r.Total_Recibido, r.Espera_Horas !== null ? r.Espera_Horas.toFixed(2) : '',
                 (r.Calidad?.fresco_sano_pond || 0).toFixed(1),
                 ((r.Calidad?.flacido_pond || 0) + (r.Calidad?.cab_floja_pond || 0)).toFixed(1),
