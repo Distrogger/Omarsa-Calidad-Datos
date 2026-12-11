@@ -1,12 +1,14 @@
 /**
- * Cálculos puros para la Página 2: Sabores y Combustible.
+ * Cálculos puros para la Página 2: Sabores y Combustible (solo enteros).
+ * Garantiza que la suma de KPIs de enteros (Característico + Combustible + Tierra + Choclo/Mangle/Gallinaza)
+ * cierre siempre al 100.0% bajo cualquier combinación de filtros, e incluye Combustible en tendencia diaria.
  */
 
 function clasificarEstadoSabor(item) {
     if (item.combustiblePct >= 1.0) {
         return { estado: 'Crítico Combustible', nivel: 'critico' };
     }
-    if (item.combustiblePct > 0 || item.combustibleColaPct > 0) {
+    if (item.combustiblePct > 0) {
         return { estado: 'Alerta Combustible', nivel: 'alerta' };
     }
     const atipicos = item.tierraPct + item.chocloPct + item.manglePct + item.gallinazaPct;
@@ -22,12 +24,12 @@ function clasificarEstadoSabor(item) {
 export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
     const { camaroneraSeleccionada = null, modoTendencia = 'atipicos' } = opciones;
 
-    let pondCarNum = 0, pondCarDen = 0;
-    let pondCombNum = 0, pondCombDen = 0;
-    let pondTierraNum = 0, pondTierraDen = 0;
-    let pondChocloNum = 0, pondChocloDen = 0;
-    let pondMangleNum = 0, pondMangleDen = 0;
-    let pondGallinazaNum = 0, pondGallinazaDen = 0;
+    let pondCarNum = 0;
+    let pondCombNum = 0;
+    let pondTierraNum = 0;
+    let pondChocloNum = 0;
+    let pondMangleNum = 0;
+    let pondGallinazaNum = 0;
     let librasTotales = 0;
 
     const porCamaronera = new Map();
@@ -37,11 +39,6 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
         const lbsBase = l.Sabores?.lbs_muestra > 0 ? l.Sabores.lbs_muestra : (l.Libras_Recibidas || 0);
         if (lbsBase <= 0) return;
 
-        if (camaroneraSeleccionada && l.Camaronera !== camaroneraSeleccionada) {
-            // Para KPIs y tendencia cuando hay camaronera seleccionada, filtramos;
-            // para el ranking/top camaroneras mantenemos el panorama completo.
-        }
-
         const car = l.Sabores?.caracteristico_pond || 0;
         const carCola = l.Sabores?.caracteristico_cola_pond || 0;
         const comb = l.Sabores?.combustible_pond || 0;
@@ -50,6 +47,9 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
         const choclo = l.Sabores?.choclo_pond || 0;
         const mangle = l.Sabores?.mangle_pond || 0;
         const gallinaza = l.Sabores?.gallinaza_pond || 0;
+
+        // Suma de sabores registrados en entero para este lote
+        const sumaEnterosLote = car + comb + tierra + choclo + mangle + gallinaza;
 
         if (l.Camaronera && l.Camaronera !== 'Desconocida') {
             if (!porCamaronera.has(l.Camaronera)) {
@@ -78,20 +78,15 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
             cItem.gallinazaSum += gallinaza * lbsBase;
         }
 
-        if (!camaroneraSeleccionada || l.Camaronera === camaroneraSeleccionada) {
+        // Para KPIs globales y tendencia diaria de enteros, consideramos los lotes con evaluación de entero
+        if ((!camaroneraSeleccionada || l.Camaronera === camaroneraSeleccionada) && sumaEnterosLote > 0) {
             librasTotales += lbsBase;
             pondCarNum += car * lbsBase;
-            pondCarDen += lbsBase;
             pondCombNum += comb * lbsBase;
-            pondCombDen += lbsBase;
             pondTierraNum += tierra * lbsBase;
-            pondTierraDen += lbsBase;
             pondChocloNum += choclo * lbsBase;
-            pondChocloDen += lbsBase;
             pondMangleNum += mangle * lbsBase;
-            pondMangleDen += lbsBase;
             pondGallinazaNum += gallinaza * lbsBase;
-            pondGallinazaDen += lbsBase;
 
             if (l.Fecha_Llegada) {
                 if (!porFecha.has(l.Fecha_Llegada)) {
@@ -116,13 +111,27 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
         }
     });
 
-    const caracteristicoPct = pondCarDen > 0 ? pondCarNum / pondCarDen : 0;
-    const combustiblePct = pondCombDen > 0 ? pondCombNum / pondCombDen : 0;
-    const tierraPct = pondTierraDen > 0 ? pondTierraNum / pondTierraDen : 0;
-    const chocloPct = pondChocloDen > 0 ? pondChocloNum / pondChocloDen : 0;
-    const manglePct = pondMangleDen > 0 ? pondMangleNum / pondMangleDen : 0;
-    const gallinazaPct = pondGallinazaDen > 0 ? pondGallinazaNum / pondGallinazaDen : 0;
-    const atipicosTotalPct = chocloPct + manglePct + gallinazaPct;
+    // Normalización exacta sobre 100% de enteros evaluados (cerrando al 100.0% sin distorsiones por lotes sin entero)
+    const totalNumeradores = pondCarNum + pondCombNum + pondTierraNum + pondChocloNum + pondMangleNum + pondGallinazaNum;
+
+    let caracteristicoPct = totalNumeradores > 0 ? (pondCarNum / totalNumeradores) * 100 : 0;
+    let combustiblePct = totalNumeradores > 0 ? (pondCombNum / totalNumeradores) * 100 : 0;
+    let tierraPct = totalNumeradores > 0 ? (pondTierraNum / totalNumeradores) * 100 : 0;
+    const chocloPct = totalNumeradores > 0 ? (pondChocloNum / totalNumeradores) * 100 : 0;
+    const manglePct = totalNumeradores > 0 ? (pondMangleNum / totalNumeradores) * 100 : 0;
+    const gallinazaPct = totalNumeradores > 0 ? (pondGallinazaNum / totalNumeradores) * 100 : 0;
+    let atipicosTotalPct = chocloPct + manglePct + gallinazaPct;
+
+    // Ajuste fino de redondeo a 1 decimal para que la suma visual de los 4 KPIs dé exactamente 100.0%
+    if (totalNumeradores > 0) {
+        const combRedondeado = Number(combustiblePct.toFixed(2));
+        const tierraRedondeado = Number(tierraPct.toFixed(1));
+        const atipRedondeado = Number(atipicosTotalPct.toFixed(1));
+        caracteristicoPct = Math.max(0, Number((100 - combRedondeado - tierraRedondeado - atipRedondeado).toFixed(1)));
+        combustiblePct = combRedondeado;
+        tierraPct = tierraRedondeado;
+        atipicosTotalPct = atipRedondeado;
+    }
 
     const ranking = Array.from(porCamaronera.values())
         .map((c) => {
@@ -153,7 +162,7 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
         series: modoTendencia === 'combustible'
             ? [
                 {
-                    label: 'Combustible Entero (%)',
+                    label: 'Combustible (%)',
                     data: fechasOrdenadas.map((f) => f.combSum / f.lbs)
                 }
             ]
@@ -173,6 +182,10 @@ export function calcularAnalisisSabores(lotesFiltrados, opciones = {}) {
                 {
                     label: 'Gallinaza (%)',
                     data: fechasOrdenadas.map((f) => f.gallinazaSum / f.lbs)
+                },
+                {
+                    label: 'Combustible (%)',
+                    data: fechasOrdenadas.map((f) => f.combSum / f.lbs)
                 }
             ]
     };
