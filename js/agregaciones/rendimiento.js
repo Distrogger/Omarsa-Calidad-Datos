@@ -1,6 +1,6 @@
 /**
  * Cálculos puros de rendimiento industrial, cascada de pérdida de valor
- * y distribución de clases A, Talla (B), C y D (sin tocar el DOM).
+ * y distribución de clases A, B, C y D (sin tocar el DOM).
  */
 
 export function calcularRendimientoYDistribucion(lotesFiltrados) {
@@ -30,7 +30,7 @@ export function calcularRendimientoYDistribucion(lotesFiltrados) {
 
     const cascada = {
         baseLibras: librasRecibidas,
-        etiquetas: ['Recibido (100%)', 'Basura', 'Rechazo / Cola', 'Merma / Diferencia', 'Procesado'],
+        etiquetas: ['Recibido (100%)', 'Basura', 'Rechazo / Cola', 'Merma / Dif.', 'Procesado'],
         porcentajes: [
             librasRecibidas > 0 ? 100 : 0,
             librasRecibidas > 0 ? (basura / librasRecibidas) * 100 : 0,
@@ -51,7 +51,7 @@ export function calcularRendimientoYDistribucion(lotesFiltrados) {
     const distribucionClases = {
         totalLibras: totalClases,
         codigos: ['A', 'B', 'C', 'D'],
-        etiquetas: ['Clase A', 'Talla (B)', 'Clase C', 'Clase D'],
+        etiquetas: ['Clase A', 'Clase B', 'Clase C', 'Clase D'],
         libras: [clases.A, clases.B, clases.C, clases.D],
         porcentajes: [
             totalClases > 0 ? (clases.A / totalClases) * 100 : 0,
