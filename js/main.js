@@ -1,11 +1,13 @@
 /**
  * Punto de entrada del dashboard gerencial OMARSA.
- * Carga datos desde servidor o subida manual, gestiona filtros globales,
+ * Carga datos desde servidor o subida manual, gestiona filtros globales
+ * (fechas, Origen Propia/Tercero, Camaronera Oficial, Tipo Tratamiento Vivo Planta vs Camaronera, Clase),
  * navegación entre páginas y renderizado de la vista activa.
  */
 
 import { cargarDatosDesdeServidor, cargarDatosDesdeArchivosLocales } from './datos/carga.js';
 import { consolidarDatos } from './datos/consolidado.js';
+import { clasificarOrigenCamaronera } from './datos/camaroneras.js';
 import { crearEstadoInicial, obtenerRangoMesActual, getFilteredData } from './estado/filtros.js';
 import { renderPagina1 } from './paginas/pagina1.js';
 import { renderPagina2 } from './paginas/pagina2.js';
@@ -47,27 +49,43 @@ function construirShell() {
         <section class="max-w-7xl mx-auto px-6 pt-5">
             <div id="estado-carga" class="mb-3 text-xs text-slate-600"></div>
 
-            <div class="card p-4 mb-5 flex flex-wrap items-end gap-4">
+            <div class="card p-4 mb-5 flex flex-wrap items-end gap-3">
                 <div>
                     <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Llegada Desde</label>
-                    <input id="filtro-fecha-desde" type="date" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg">
+                    <input id="filtro-fecha-desde" type="date" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg">
                 </div>
                 <div>
                     <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Llegada Hasta</label>
-                    <input id="filtro-fecha-hasta" type="date" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg">
+                    <input id="filtro-fecha-hasta" type="date" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Origen Camaronera</label>
+                    <select id="filtro-origen-camaronera" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg">
+                        <option value="TODAS">Propias y Terceros</option>
+                        <option value="PROPIA">Propias (OMARSA)</option>
+                        <option value="TERCERO">Terceros</option>
+                    </select>
                 </div>
                 <div>
                     <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Camaronera Oficial</label>
-                    <select id="filtro-camaronera" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg min-w-[220px]">
+                    <select id="filtro-camaronera" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg min-w-[200px] max-w-[240px]">
                         <option value="TODAS">Todas las Camaroneras</option>
                     </select>
                 </div>
                 <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tratamiento</label>
+                    <select id="filtro-tipo-tratamiento" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg">
+                        <option value="TODOS">Todos (Planta + Camaronera)</option>
+                        <option value="VIVO_PLANTA">Vivos en Planta (CVV / CV/SS)</option>
+                        <option value="CAMARONERA">Tratados en Camaronera (CS / SS)</option>
+                    </select>
+                </div>
+                <div>
                     <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Clase</label>
-                    <select id="filtro-clase" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg">
+                    <select id="filtro-clase" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg">
                         <option value="TODAS">Todas las Clases</option>
                         <option value="A">Clase A</option>
-                        <option value="B">Talla (B)</option>
+                        <option value="B">Clase B</option>
                         <option value="C">Clase C</option>
                         <option value="D">Clase D</option>
                     </select>
@@ -77,7 +95,7 @@ function construirShell() {
                         Mes Actual
                     </button>
                     <button id="btn-historico-global" type="button" class="px-3 py-1.5 text-xs font-semibold bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300">
-                        Ver Histórico Global
+                        Histórico Global
                     </button>
                 </div>
             </div>
@@ -102,9 +120,28 @@ function construirShell() {
         actualizarEstado((st) => { st.global.fechaHasta = val; });
     });
 
+    document.getElementById('filtro-origen-camaronera')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        actualizarEstado((st) => {
+            st.global.origenCamaronera = val;
+            if (st.global.camaronera !== 'TODAS') {
+                const orig = clasificarOrigenCamaronera(st.global.camaronera);
+                if (val !== 'TODAS' && orig !== val) {
+                    st.global.camaronera = 'TODAS';
+                }
+            }
+        });
+        poblarCamaroneras();
+    });
+
     document.getElementById('filtro-camaronera')?.addEventListener('change', (e) => {
         const val = e.target.value;
         actualizarEstado((st) => { st.global.camaronera = val; });
+    });
+
+    document.getElementById('filtro-tipo-tratamiento')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        actualizarEstado((st) => { st.global.tipoTratamiento = val; });
     });
 
     document.getElementById('filtro-clase')?.addEventListener('change', (e) => {
@@ -152,7 +189,9 @@ function poblarCamaroneras() {
     const sel = document.getElementById('filtro-camaronera');
     if (!sel || !estadoActual) return;
 
+    const origenSel = estadoActual.global.origenCamaronera || 'TODAS';
     const setCam = new Set();
+
     (datosActuales.consolidado || []).forEach((d) => {
         if (d.Camaronera && d.Camaronera !== 'Desconocida') setCam.add(d.Camaronera);
     });
@@ -170,7 +209,10 @@ function poblarCamaroneras() {
         }
     });
 
-    const ordenadas = Array.from(setCam).sort((a, b) => a.localeCompare(b, 'es'));
+    const ordenadas = Array.from(setCam)
+        .filter((c) => origenSel === 'TODAS' || clasificarOrigenCamaronera(c) === origenSel)
+        .sort((a, b) => a.localeCompare(b, 'es'));
+
     const actual = estadoActual.global.camaronera;
 
     sel.innerHTML = `<option value="TODAS">Todas las Camaroneras</option>` + ordenadas
@@ -182,10 +224,14 @@ function sincronizarControlesGlobales() {
     if (!estadoActual) return;
     const desdeEl = document.getElementById('filtro-fecha-desde');
     const hastaEl = document.getElementById('filtro-fecha-hasta');
+    const origenEl = document.getElementById('filtro-origen-camaronera');
+    const tratEl = document.getElementById('filtro-tipo-tratamiento');
     const claseEl = document.getElementById('filtro-clase');
 
     if (desdeEl) desdeEl.value = estadoActual.global.fechaDesde || '';
     if (hastaEl) hastaEl.value = estadoActual.global.fechaHasta || '';
+    if (origenEl) origenEl.value = estadoActual.global.origenCamaronera || 'TODAS';
+    if (tratEl) tratEl.value = estadoActual.global.tipoTratamiento || 'TODOS';
     if (claseEl) claseEl.value = estadoActual.global.clase || 'TODAS';
 
     [1, 2, 3, 4, 5].forEach((num) => {
