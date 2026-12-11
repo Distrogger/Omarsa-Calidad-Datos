@@ -1,7 +1,46 @@
 /**
- * Normalización y resolución de nombres de camaroneras y fincas propias.
- * Prioridad en consolidado: Sabor > OMIPROD > Metabisulfito > Recepción.
+ * Normalización, resolución de nombres de camaroneras y clasificación
+ * entre Camaroneras Propias de OMARSA vs. Terceros.
  */
+
+const CAMARONERAS_PROPIAS_SET = new Set([
+    'Camaronera Cachugran',
+    'Camaronera Chongón',
+    'Puna',
+    'Puna 2',
+    'Puerto Inca 1',
+    'Puerto Inca 2',
+    'Puerto Inca 3',
+    'Puerto Inca 4',
+    'Taura',
+    'Taura 1',
+    'Taura 4',
+    'OPERADORA Y PROCESADORA DE PRODUCTOS MARINOS OMARSA S.A.'
+]);
+
+export function esCamaroneraPropia(nombreNormalizado) {
+    if (!nombreNormalizado || nombreNormalizado === 'Desconocida') return false;
+    if (CAMARONERAS_PROPIAS_SET.has(nombreNormalizado)) return true;
+    const u = nombreNormalizado.toUpperCase();
+    return (
+        u.includes('CACHUGRAN') ||
+        u.includes('CHONGON') ||
+        u.includes('CHONGÓN') ||
+        u === 'PUNA' ||
+        u === 'PUNA 2' ||
+        u.startsWith('PUERTO INCA') ||
+        u === 'TAURA' ||
+        u.startsWith('TAURA ') ||
+        u.includes('OMARSA')
+    );
+}
+
+export function clasificarOrigenCamaronera(nombreNormalizado) {
+    if (!nombreNormalizado || nombreNormalizado === 'Desconocida' || nombreNormalizado === 'NO IDENTIFICADA') {
+        return 'DESCONOCIDO';
+    }
+    return esCamaroneraPropia(nombreNormalizado) ? 'PROPIA' : 'TERCERO';
+}
 
 export function normalizeCamaroneraName(name) {
     if (!name) return 'Desconocida';
