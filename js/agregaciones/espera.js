@@ -1,6 +1,6 @@
 /**
  * Cálculos puros para la Página 3: Tiempos de Espera FIFO,
- * filtro por lote, regresión lineal y tabla detallada por fracción/llegada.
+ * KPI de Total Lotes Evaluados, filtro por lote, regresión lineal y tabla detallada por fracción.
  */
 
 function calcularRegresionLineal(puntos) {
@@ -54,7 +54,7 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
         return true;
     });
 
-    const fuenteKpis = registrosDetallados.length > 0 ? registrosDetallados : baseSubfiltros;
+    const fuenteKpis = registrosDetallados;
 
     let fifoNum = 0, fifoDen = 0;
     let frescoNum = 0, frescoDen = 0;
@@ -88,9 +88,10 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
     const cabDespMelanosisPct = despMelDen > 0 ? despMelNum / despMelDen : 0;
 
     const totalTandas = registrosDetallados.length;
-    const lotesUnicos = new Set(registrosDetallados.map((r) => r.Lote)).size;
+    const totalLotesEvaluados = new Set(registrosDetallados.map((r) => r.Lote)).size;
+
     const titularResumen = totalTandas > 0
-        ? `Monitoreo activo: ${totalTandas.toLocaleString()} llegadas/tandas distribuidas en ${lotesUnicos.toLocaleString()} lotes únicos.`
+        ? `Monitoreo activo: ${totalLotesEvaluados.toLocaleString()} lotes únicos (${totalTandas.toLocaleString()} llegadas/tandas evaluadas).`
         : 'Sin registros de recepción FIFO para los filtros actuales.';
 
     const puntosDispersion = baseSubfiltros
@@ -119,6 +120,8 @@ export function calcularAnalisisEsperaFIFO(recepcionFiltrada, opciones = {}) {
 
     return {
         kpis: {
+            totalLotesEvaluados,
+            totalTandas,
             esperaPonderadaHoras,
             frescoSanoPct,
             flacidoCabFlojaPct,
