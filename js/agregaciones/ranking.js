@@ -52,7 +52,7 @@ export function calcularRankingCamaroneras(lotesFiltrados, camaroneraFiltro = nu
         .map((item) => {
             const base = item.librasProcesadas;
             const pctA = (item.clases.A / base) * 100;
-            const pctTalla = (item.clases.B / base) * 100;
+            const pctB = (item.clases.B / base) * 100;
             const pctC = (item.clases.C / base) * 100;
             const pctD = (item.clases.D / base) * 100;
             const pctRechazo = (item.rechazo / base) * 100;
@@ -64,7 +64,7 @@ export function calcularRankingCamaroneras(lotesFiltrados, camaroneraFiltro = nu
                 librasProcesadas: base,
                 frescoSanoPct,
                 pctA,
-                pctTalla,
+                pctB,
                 pctC,
                 pctD,
                 pctRechazo,
