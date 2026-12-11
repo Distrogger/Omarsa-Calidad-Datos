@@ -1,6 +1,6 @@
 /**
  * Orquestación de la Página 1: Rendimiento y Calidad.
- * Incluye KPIs, cascada, distribución de clases, chips de filtro y sub-vistas
+ * Incluye KPIs, cascada, distribución de clases (A, B, C, D), chips de filtro y sub-vistas
  * (Matriz Organoléptica vs Ranking de Camaroneras y Proveedores).
  */
 
@@ -26,7 +26,7 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
                     <div class="h-64"><canvas id="chart-cascada"></canvas></div>
                 </div>
                 <div class="card p-4" id="p1-card-clases">
-                    <h2 class="text-sm font-bold text-slate-700 mb-2">Distribución de Clases (A, Talla B, C, D)</h2>
+                    <h2 class="text-sm font-bold text-slate-700 mb-2">Distribución de Clases (A, B, C, D)</h2>
                     <div class="h-64"><canvas id="chart-clases"></canvas></div>
                 </div>
             </div>
@@ -100,7 +100,7 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
     if (p1.claseGrafica) {
         chips.push({
             key: 'clase',
-            label: `Clase: ${p1.claseGrafica} ✕`
+            label: `Clase ${p1.claseGrafica} ✕`
         });
     }
 
@@ -166,8 +166,8 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
                         'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Libras Recibidas',
                         '% Fresco Sano', 'Flácido %', 'Cab. Floja %', 'Hepatopáncreas Rev. %',
                         'Cabeza Naranja %', 'Muda %', 'Ataque Bact. %', 'Branquias Oscuras %',
-                        'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Talla',
-                        '% Clase C', '% Clase D', '% Cola/Rechazo', 'No asignado'
+                        'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Clase B',
+                        '% Clase C', '% Clase D', '% Cola/Rechazo', 'Desviación/Descarte'
                     ],
                     filasMatriz.map((f) => [
                         f.lote, f.fecha, f.camaronera, f.piscina, Math.round(f.librasRecibidas),
@@ -175,8 +175,8 @@ export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEsta
                         f.hepatopancreasPct.toFixed(1), f.cabezaNaranjaPct.toFixed(1), f.mudadoPct.toFixed(1),
                         f.ataqueBactPct.toFixed(1), f.branquiasOscurasPct.toFixed(1), f.tierraPct.toFixed(1),
                         f.chocloPct.toFixed(1), f.combustiblePct.toFixed(2),
-                        f.pctA.toFixed(1), f.pctTalla.toFixed(1), f.pctC.toFixed(1),
-                        f.pctD.toFixed(1), f.pctColaRechazo.toFixed(1), f.pctNoAsignado.toFixed(1)
+                        f.pctA.toFixed(1), f.pctB.toFixed(1), f.pctC.toFixed(1),
+                        f.pctD.toFixed(1), f.pctColaRechazo.toFixed(1), f.pctDesviacionDescarte.toFixed(1)
                     ])
                 );
             });
