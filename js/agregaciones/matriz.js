@@ -1,8 +1,6 @@
 /**
  * Cálculos puros para la Matriz Organoléptica por Lote, Camaronera y Piscina.
- * Incluye Libras Recibidas, % Fresco Sano, Hepatopáncreas, Cabeza Naranja,
- * Muda, Ataque Bacteriano, Sabor a Choclo, Branquias Oscuras unificadas
- * y distribución % sobre Libras Procesadas cerrando al 100%.
+ * Incluye distribución % sobre Libras Procesadas cerrando al 100% con Clase B y Desviación/Descarte.
  */
 
 export function calcularFilasMatriz(lotesFiltrados, opciones = {}) {
@@ -15,7 +13,7 @@ export function calcularFilasMatriz(lotesFiltrados, opciones = {}) {
                 return false;
             }
             if (claseFiltro) {
-                const idx = { A: 'A', Talla: 'B', B: 'B', C: 'C', D: 'D' }[claseFiltro] || claseFiltro;
+                const idx = { A: 'A', B: 'B', C: 'C', D: 'D' }[claseFiltro] || claseFiltro;
                 if ((l.Clases?.[idx] || 0) <= 0) {
                     return false;
                 }
@@ -64,11 +62,11 @@ export function calcularFilasMatriz(lotesFiltrados, opciones = {}) {
                 combustiblePct: l.Sabores?.combustible_pond || 0,
                 branquiasOscurasPct: branquiasTotal,
                 pctA: p.A,
-                pctTalla: p.B,
+                pctB: p.B,
                 pctC: p.C,
                 pctD: p.D,
                 pctColaRechazo: p.ColaRechazo,
-                pctNoAsignado: p.NoAsignado
+                pctDesviacionDescarte: p.NoAsignado
             };
         });
 }
