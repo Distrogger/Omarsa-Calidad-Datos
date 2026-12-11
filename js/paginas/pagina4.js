@@ -1,7 +1,7 @@
 /**
  * Página 4: Control de Residuales (SO2) — Vivo en Planta vs. Camaronera.
- * Respeta filtros globales (fechas, camaronera, clase) + subfiltros propios,
- * interacción clic / doble clic en gráficas y cruce por lote con distribución de clases (%).
+ * Respeta filtros globales + subfiltros propios, Límite Inferior (60 ppm),
+ * buscador con botón de filtro por N° de Lote, encabezados compactos, Clase B y Desv./Desc.
  */
 
 import { escapeHtml } from '../util/texto.js';
@@ -71,15 +71,31 @@ function toISODateString(dateObj) {
 function clasificarTipoCosecha(codigoRaw) {
     const code = (codigoRaw || '').trim().toUpperCase();
     if (code === 'CVV' || code === 'CV/SS' || code.includes('CV')) {
-        return { categoria: 'PLANTA', etiqueta: 'Tratado en Planta (Vivo)' };
+        return {
+            categoria: 'PLANTA',
+            tratamientoGlobal: 'VIVO_PLANTA',
+            etiqueta: 'Vivo / Planta'
+        };
     }
     if (code === 'CS') {
-        return { categoria: 'FINCA', etiqueta: 'Tratado en Camaronera' };
+        return {
+            categoria: 'FINCA',
+            tratamientoGlobal: 'CAMARONERA',
+            etiqueta: 'Camaronera (CS)'
+        };
     }
     if (code === 'SS') {
-        return { categoria: 'SS', etiqueta: 'Sin Sulfito' };
+        return {
+            categoria: 'SS',
+            tratamientoGlobal: 'CAMARONERA',
+            etiqueta: 'Sin Sulfito (SS)'
+        };
     }
-    return { categoria: 'OTRO', etiqueta: code || 'No especificado' };
+    return {
+        categoria: 'OTRO',
+        tratamientoGlobal: 'NO_ESPECIFICADO',
+        etiqueta: code || 'N/E'
+    };
 }
 
 function parseLocalTalladoCSV(file) {
@@ -122,6 +138,8 @@ function parseLocalTalladoCSV(file) {
                         resultado: Number.isNaN(resVal) ? null : resVal,
                         gramaje: Number.isNaN(gramVal) ? 0 : gramVal,
                         Camaronera: (row['Nombre de camaronera'] || 'Sin especificar').trim(),
+                        Origen_Camaronera: 'DESCONOCIDO',
+                        Tipo_Tratamiento: clasif.tratamientoGlobal,
                         piscina: (row['Piscina'] || '-').trim(),
                         logistica: (row['Tipo de logística de pesca'] || 'Sin especificar').trim(),
                         turno: (row['TurnoEnum'] || 'Sin especificar').trim(),
@@ -173,13 +191,14 @@ function getFilteredDataset(baseRecords, p4, opciones = { ignorarGrupo: null, ig
 }
 
 function aplicarFiltrosGlobalesALocales(records, estadoGlobal, consolidadoMap) {
-    const { fechaDesde, fechaHasta, camaronera, clase } = estadoGlobal;
+    const { fechaDesde, fechaHasta, origenCamaronera, camaronera, tipoTratamiento, clase } = estadoGlobal;
     return records
         .map((r) => {
             const loteCons = consolidadoMap.get(r.Lote);
             return {
                 ...r,
                 Camaronera: loteCons ? loteCons.Camaronera : r.Camaronera,
+                Origen_Camaronera: loteCons ? loteCons.Origen_Camaronera : r.Origen_Camaronera,
                 Fecha_Llegada: r.Fecha_Llegada || (loteCons ? loteCons.Fecha_Llegada : ''),
                 Clasificacion_Final: loteCons ? loteCons.Clasificacion_Final : 'N/A',
                 Porcentajes_Procesadas: loteCons ? loteCons.Porcentajes_Procesadas : null
@@ -188,7 +207,9 @@ function aplicarFiltrosGlobalesALocales(records, estadoGlobal, consolidadoMap) {
         .filter((item) => {
             if (fechaDesde && (!item.Fecha_Llegada || item.Fecha_Llegada < fechaDesde)) return false;
             if (fechaHasta && (!item.Fecha_Llegada || item.Fecha_Llegada > fechaHasta)) return false;
+            if (origenCamaronera && origenCamaronera !== 'TODAS' && item.Origen_Camaronera !== origenCamaronera) return false;
             if (camaronera && camaronera !== 'TODAS' && item.Camaronera !== camaronera) return false;
+            if (tipoTratamiento && tipoTratamiento !== 'TODOS' && item.Tipo_Tratamiento !== tipoTratamiento) return false;
             if (clase && clase !== 'TODAS' && item.Clasificacion_Final !== clase) return false;
             return true;
         });
@@ -221,6 +242,10 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     const optLogistica = opcionesSelect('logistica');
 
     const threshold = parseFloat(p4.limiteAlerta) || 80;
+    const lowerThreshold = (p4.limiteInferior !== undefined && p4.limiteInferior !== null && !Number.isNaN(parseFloat(p4.limiteInferior)))
+        ? parseFloat(p4.limiteInferior)
+        : 60;
+
     const datosFiltrados = getFilteredDataset(baseRecords, p4);
     const datosBaseComparativos = getFilteredDataset(baseRecords, p4, { ignorarProceso: true });
 
@@ -249,6 +274,9 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     const chips = [];
     if (p4.itemSeleccionado) {
         chips.push(`<div class="p4-chip alert-chip" data-chip="item">Lote: ${escapeHtml(p4.loteSeleccionado)} (${escapeHtml(p4.itemSeleccionado)}) <span>✕</span></div>`);
+    }
+    if (p4.busquedaLote) {
+        chips.push(`<div class="p4-chip" data-chip="busquedaLote">Filtro Lote: "${escapeHtml(p4.busquedaLote)}" <span>✕</span></div>`);
     }
     if (fg.fecha) {
         chips.push(`<div class="p4-chip" data-chip="fecha">Fecha: ${escapeHtml(fg.fecha)} <span>✕</span></div>`);
@@ -296,10 +324,10 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
             let estadoTexto = 'Óptimo';
             if (r.rangoTipo === 'OBJETIVO') {
                 estadoBadgeClass = 'p4-badge-warn';
-                estadoTexto = 'Objetivo (60-80)';
+                estadoTexto = 'Obj. (60-80)';
             } else if (r.resultado > threshold || r.rangoTipo === 'ALTO') {
                 estadoBadgeClass = 'p4-badge-high';
-                estadoTexto = 'Fuera Óptimo';
+                estadoTexto = 'Fuera Ópt.';
             }
 
             const pcts = r.Porcentajes_Procesadas;
@@ -309,26 +337,28 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
             };
 
             return `
-                <tr class="${isSelectedRow ? 'p4-row-highlighted' : ''}">
-                    <td>${escapeHtml(r.fechaTexto)}</td>
-                    <td><strong>${escapeHtml(r.Lote)}</strong></td>
-                    <td><span class="p4-badge ${procBadgeClass}">${escapeHtml(r.etiquetaProceso)}</span></td>
-                    <td><strong>${escapeHtml(r.tipoCosecha)}</strong></td>
-                    <td>${escapeHtml(r.Camaronera)}</td>
-                    <td>${escapeHtml(r.piscina)}</td>
-                    <td>${escapeHtml(r.placa)}</td>
-                    <td>${r.gramaje}</td>
-                    <td>${escapeHtml(r.metodo)}</td>
-                    <td>${escapeHtml(r.turno)}</td>
-                    <td>${escapeHtml(r.rangoLabel)} ppm</td>
-                    <td><strong>${r.resultado.toFixed(2)}</strong></td>
-                    <td><span class="p4-badge ${estadoBadgeClass}">${estadoTexto}</span></td>
-                    <td class="text-right">${celdaPct(pcts?.A, 'text-emerald-700')}</td>
-                    <td class="text-right">${celdaPct(pcts?.B, 'text-amber-600')}</td>
-                    <td class="text-right">${celdaPct(pcts?.C, 'text-rose-700')}</td>
-                    <td class="text-right">${celdaPct(pcts?.D, 'text-indigo-700')}</td>
-                    <td class="text-right">${celdaPct(pcts?.ColaRechazo, 'text-slate-700')}</td>
-                    <td class="text-right">${celdaPct(pcts?.NoAsignado, 'text-slate-500')}</td>
+                <tr class="${isSelectedRow ? 'p4-row-highlighted' : ''} text-[11px]">
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.fechaTexto)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap"><strong>${escapeHtml(r.Lote)}</strong></td>
+                    <td class="px-2 py-1.5 whitespace-nowrap"><span class="p4-badge ${procBadgeClass}">${escapeHtml(r.etiquetaProceso)}</span></td>
+                    <td class="px-2 py-1.5 whitespace-nowrap"><strong>${escapeHtml(r.tipoCosecha)}</strong></td>
+                    <td class="px-2 py-1.5">
+                        <div class="leading-tight whitespace-normal break-words max-w-[145px] min-w-[110px] line-clamp-2" title="${escapeHtml(r.Camaronera)}">${escapeHtml(r.Camaronera)}</div>
+                    </td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.piscina)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.placa)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${r.gramaje}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.metodo)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.turno)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap">${escapeHtml(r.rangoLabel)}</td>
+                    <td class="px-2 py-1.5 whitespace-nowrap"><strong>${r.resultado.toFixed(2)}</strong></td>
+                    <td class="px-2 py-1.5 whitespace-nowrap"><span class="p4-badge ${estadoBadgeClass}">${estadoTexto}</span></td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.A, 'text-emerald-700')}</td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.B, 'text-amber-600')}</td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.C, 'text-rose-700')}</td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.D, 'text-indigo-700')}</td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.ColaRechazo, 'text-slate-700')}</td>
+                    <td class="px-2 py-1.5 text-right whitespace-nowrap">${celdaPct(pcts?.NoAsignado, 'text-slate-500')}</td>
                 </tr>
             `;
         }).join('');
@@ -389,6 +419,10 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                         <option value="ALL">Todas</option>
                         ${optLogistica.map((v) => `<option value="${escapeHtml(v)}" ${v === p4.logistica ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}
                     </select>
+                </div>
+                <div class="p4-filter-group">
+                    <label>Límite Inferior (ppm)</label>
+                    <input type="number" id="p4-limitLowerThreshold" value="${lowerThreshold}" step="5">
                 </div>
                 <div class="p4-filter-group">
                     <label>Límite Alerta (ppm)</label>
@@ -484,9 +518,17 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
 
             <div class="p4-table-card">
                 <div class="p4-table-toolbar">
-                    <h3>Detalle Completo de Lotes y Distribución por Categoría (${totalFilas.toLocaleString()} registros)</h3>
+                    <h3>Detalle de Lotes y Categorías (${totalFilas.toLocaleString()} registros)</h3>
                     <div class="p4-table-controls">
-                        <input type="text" id="p4-filterLoteInput" value="${escapeHtml(p4.busquedaLote)}" placeholder="Buscar por N° de Lote...">
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="p4-filterLoteInput" value="${escapeHtml(p4.busquedaLote)}" placeholder="N° de Lote...">
+                            <button type="button" id="p4-btnBuscarLote" class="px-3 py-1.5 text-xs font-semibold bg-sky-700 text-white rounded-lg hover:bg-sky-800 transition">
+                                <i class="fa-solid fa-magnifying-glass mr-1"></i>Buscar
+                            </button>
+                            ${p4.busquedaLote ? `
+                                <button type="button" id="p4-btnLimpiarLote" class="px-2.5 py-1.5 text-xs font-semibold bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition" title="Limpiar filtro de lote">✕</button>
+                            ` : ''}
+                        </div>
                         <select id="p4-tableSortSelect">
                             <option value="FECHA_DESC" ${p4.ordenTabla === 'FECHA_DESC' ? 'selected' : ''}>Ordenar: Fecha más reciente</option>
                             <option value="RES_DESC" ${p4.ordenTabla === 'RES_DESC' ? 'selected' : ''}>Ordenar: Mayor Residual</option>
@@ -505,26 +547,26 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                 <div class="p4-table-wrapper">
                     <table>
                         <thead>
-                            <tr>
-                                <th>Fecha Análisis</th>
-                                <th>Lote</th>
-                                <th>Origen Tratamiento</th>
-                                <th>Tipo Cosecha</th>
-                                <th>Camaronera</th>
-                                <th>Piscina</th>
-                                <th>Placa</th>
-                                <th>Gramaje</th>
-                                <th>Método</th>
-                                <th>Turno</th>
-                                <th>Rango PPM</th>
-                                <th>Resultado</th>
-                                <th>Estado</th>
-                                <th class="text-right">% Clase A</th>
-                                <th class="text-right">% Talla</th>
-                                <th class="text-right">% Clase C</th>
-                                <th class="text-right">% Clase D</th>
-                                <th class="text-right">% Cola/Rechazo</th>
-                                <th class="text-right">No Asignado</th>
+                            <tr class="text-[10px] uppercase leading-tight">
+                                <th class="px-2 py-2 whitespace-nowrap">Fecha Análisis</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Lote</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Origen</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Cosecha</th>
+                                <th class="px-2 py-2">Camaronera</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Pisc.</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Placa</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Gram.</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Método</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Turno</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Rango</th>
+                                <th class="px-2 py-2 whitespace-nowrap">PPM</th>
+                                <th class="px-2 py-2 whitespace-nowrap">Estado</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">% Clase A</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">% Clase B</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">% Clase C</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">% Clase D</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">% Cola/Rech</th>
+                                <th class="px-2 py-2 text-right whitespace-nowrap">Desv./Desc.</th>
                             </tr>
                         </thead>
                         <tbody>${filasHtml}</tbody>
@@ -545,7 +587,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
         </div>
     `;
 
-    renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, onActualizarEstado);
+    renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, lowerThreshold, onActualizarEstado);
 
     containerEl.querySelectorAll('.p4-tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -564,6 +606,8 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                 if (tipo === 'item') {
                     st.pagina4.itemSeleccionado = null;
                     st.pagina4.loteSeleccionado = null;
+                } else if (tipo === 'busquedaLote') {
+                    st.pagina4.busquedaLote = '';
                 } else if (tipo === 'fecha') {
                     st.pagina4.filtroGrupo.fecha = null;
                 } else if (tipo === 'camaronera') {
@@ -579,9 +623,10 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
         });
     });
 
-    const bindSelect = (id, key, isNum = false) => {
+    const bindSelect = (id, key, isNum = false, defaultNum = 80) => {
         document.getElementById(id)?.addEventListener('change', (e) => {
-            const val = isNum ? (parseFloat(e.target.value) || 80) : e.target.value;
+            const parsed = parseFloat(e.target.value);
+            const val = isNum ? (Number.isNaN(parsed) ? defaultNum : parsed) : e.target.value;
             onActualizarEstado((st) => {
                 st.pagina4[key] = val;
                 st.pagina4.paginaActual = 1;
@@ -593,19 +638,33 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     bindSelect('p4-filterMetodo', 'metodo');
     bindSelect('p4-filterTurno', 'turno');
     bindSelect('p4-filterLogistica', 'logistica');
-    bindSelect('p4-limitThreshold', 'limiteAlerta', true);
+    bindSelect('p4-limitLowerThreshold', 'limiteInferior', true, 60);
+    bindSelect('p4-limitThreshold', 'limiteAlerta', true, 80);
 
-    document.getElementById('p4-filterLoteInput')?.addEventListener('input', (e) => {
-        const val = e.target.value.trim().toLowerCase();
+    const ejecutarBusquedaLoteP4 = () => {
+        const val = (document.getElementById('p4-filterLoteInput')?.value || '').trim().toLowerCase();
         onActualizarEstado((st) => {
             st.pagina4.busquedaLote = val;
             st.pagina4.paginaActual = 1;
         });
-        const inp = document.getElementById('p4-filterLoteInput');
-        if (inp) {
-            inp.focus();
-            inp.setSelectionRange(inp.value.length, inp.value.length);
+    };
+
+    document.getElementById('p4-btnBuscarLote')?.addEventListener('click', ejecutarBusquedaLoteP4);
+
+    document.getElementById('p4-filterLoteInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            ejecutarBusquedaLoteP4();
         }
+    });
+
+    document.getElementById('p4-btnLimpiarLote')?.addEventListener('click', () => {
+        onActualizarEstado((st) => {
+            st.pagina4.busquedaLote = '';
+            st.pagina4.loteSeleccionado = null;
+            st.pagina4.itemSeleccionado = null;
+            st.pagina4.paginaActual = 1;
+        });
     });
 
     document.getElementById('p4-tableSortSelect')?.addEventListener('change', (e) => {
@@ -643,6 +702,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
             st.pagina4.metodo = 'ALL';
             st.pagina4.turno = 'ALL';
             st.pagina4.logistica = 'ALL';
+            st.pagina4.limiteInferior = 60;
             st.pagina4.limiteAlerta = 80;
             st.pagina4.busquedaLote = '';
             st.pagina4.itemSeleccionado = null;
@@ -677,7 +737,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     });
 }
 
-function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, onActualizarEstado) {
+function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, lowerThreshold, onActualizarEstado) {
     destruirGraficasP4();
 
     // 1. Evolución Temporal
@@ -723,7 +783,15 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
         });
     }
     datasetsTimeline.push({
-        label: `Límite Alerta (${threshold})`,
+        label: `Límite Inferior (${lowerThreshold} ppm)`,
+        data: sortedDates.map(() => lowerThreshold),
+        borderColor: '#16a34a',
+        pointRadius: 0,
+        borderDash: [5, 5],
+        borderWidth: 1.5
+    });
+    datasetsTimeline.push({
+        label: `Límite Alerta (${threshold} ppm)`,
         data: sortedDates.map(() => threshold),
         borderColor: '#dc2626',
         pointRadius: 0,
@@ -852,7 +920,7 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
         }
     });
 
-    // 4. Dispersión Gramaje vs Residual (filtrando valores atípicos > 100g)
+    // 4. Dispersión Gramaje vs Residual
     const scatterPoints = datosFiltrados
         .filter((d) => d.gramaje > 0 && d.gramaje <= 100)
         .map((d) => ({
@@ -918,7 +986,7 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, o
         }
     });
 
-    // 5. Incidencia Porcentual por Rangos PPM (de 20 en 20)
+    // 5. Incidencia Porcentual por Rangos PPM
     const datosRango = getFilteredDataset(baseRecords, p4, { ignorarGrupo: 'rango' });
     const totalMuestrasRango = datosRango.length;
 
