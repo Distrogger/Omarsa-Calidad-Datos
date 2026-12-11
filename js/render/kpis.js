@@ -55,7 +55,12 @@ export function renderKpisPagina3(containerId, titularId, kpis, titularTexto) {
     const el = document.getElementById(containerId);
     if (el) {
         el.innerHTML = `
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="card p-4 border-l-4 border-slate-700">
+                    <div class="text-xs font-semibold uppercase text-slate-500">Lotes Evaluados</div>
+                    <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml((kpis.totalLotesEvaluados || 0).toLocaleString('en-US'))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml((kpis.totalTandas || 0).toLocaleString('en-US'))} tandas/llegadas</div>
+                </div>
                 <div class="card p-4 border-l-4 border-sky-600">
                     <div class="text-xs font-semibold uppercase text-slate-500">Espera Ponderada FIFO</div>
                     <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml(formatearHorasMinutos(kpis.esperaPonderadaHoras))}</div>
@@ -65,11 +70,11 @@ export function renderKpisPagina3(containerId, titularId, kpis, titularTexto) {
                     <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml(formatearPorcentaje(kpis.frescoSanoPct, 1))}</div>
                 </div>
                 <div class="card p-4 border-l-4 border-amber-500">
-                    <div class="text-xs font-semibold uppercase text-slate-500">Flácido + Cabeza Floja %</div>
+                    <div class="text-xs font-semibold uppercase text-slate-500">Flácido + Cab. Floja %</div>
                     <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml(formatearPorcentaje(kpis.flacidoCabFlojaPct, 1))}</div>
                 </div>
                 <div class="card p-4 border-l-4 border-rose-600">
-                    <div class="text-xs font-semibold uppercase text-slate-500">Cabeza Desprendida + Melanosis %</div>
+                    <div class="text-xs font-semibold uppercase text-slate-500">Cab. Desp. + Melanosis %</div>
                     <div class="text-2xl font-bold text-slate-900 mt-1">${escapeHtml(formatearPorcentaje(kpis.cabDespMelanosisPct, 1))}</div>
                 </div>
             </div>
