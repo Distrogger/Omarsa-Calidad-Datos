@@ -17,7 +17,9 @@ export function crearEstadoInicial(datos) {
         global: {
             fechaDesde: rango.desde,
             fechaHasta: rango.hasta,
+            origenCamaronera: 'TODAS',
             camaronera: 'TODAS',
+            tipoTratamiento: 'TODOS',
             clase: 'TODAS'
         },
         pagina1: {
@@ -27,6 +29,7 @@ export function crearEstadoInicial(datos) {
             busquedaMatriz: ''
         },
         pagina2: {
+            vistaActiva: 'matriz',
             camaroneraSeleccionada: null,
             modoTendencia: 'atipicos',
             busquedaMatriz: ''
@@ -46,6 +49,7 @@ export function crearEstadoInicial(datos) {
             metodo: 'ALL',
             turno: 'ALL',
             logistica: 'ALL',
+            limiteInferior: 60,
             limiteAlerta: 80,
             itemSeleccionado: null,
             loteSeleccionado: null,
@@ -77,7 +81,14 @@ export function crearEstadoInicial(datos) {
 }
 
 export function getFilteredData(datos, estado) {
-    const { fechaDesde, fechaHasta, camaronera, clase } = estado.global;
+    const {
+        fechaDesde,
+        fechaHasta,
+        origenCamaronera,
+        camaronera,
+        tipoTratamiento,
+        clase
+    } = estado.global;
 
     const pasaFiltroBase = (item) => {
         if (fechaDesde && (!item.Fecha_Llegada || item.Fecha_Llegada < fechaDesde)) {
@@ -86,8 +97,18 @@ export function getFilteredData(datos, estado) {
         if (fechaHasta && (!item.Fecha_Llegada || item.Fecha_Llegada > fechaHasta)) {
             return false;
         }
+        if (origenCamaronera && origenCamaronera !== 'TODAS') {
+            if (item.Origen_Camaronera !== origenCamaronera) {
+                return false;
+            }
+        }
         if (camaronera && camaronera !== 'TODAS' && item.Camaronera !== camaronera) {
             return false;
+        }
+        if (tipoTratamiento && tipoTratamiento !== 'TODOS') {
+            if (item.Tipo_Tratamiento !== tipoTratamiento) {
+                return false;
+            }
         }
         if (clase && clase !== 'TODAS' && item.Clasificacion_Final !== clase) {
             return false;
