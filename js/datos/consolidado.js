@@ -1,9 +1,9 @@
 /**
  * Cruce por Lote de las fuentes de datos, regla de Clase D por combustible/otro,
  * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
- * columna No asignado para cerrar al 100%, estructura aislada de Recepción FIFO
- * (con desdoblamiento por fracción/convoy), registros de Residuales SO2 (Tallado)
- * y Lotes Bloqueados cruzados por lote.
+ * columna Desviación/Descarte para cerrar al 100%, origen Camaronera (Propia vs Tercero),
+ * tipo de tratamiento (Vivo en Planta CVV/CV/SS vs Tratado en Camaronera CS/SS),
+ * Recepción FIFO (desdoblada por fracción/convoy), Residuales SO2 y Bloqueos.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
@@ -15,7 +15,7 @@ import {
     buildConsolidatedTimestamp,
     alignProcessChronology
 } from '../util/fechas.js';
-import { normalizeCamaroneraName, resolveCamaronera } from './camaroneras.js';
+import { normalizeCamaroneraName, resolveCamaronera, clasificarOrigenCamaronera } from './camaroneras.js';
 import { obtenerRangoPPM } from '../paginas/pagina4.js';
 
 function crearLoteBase(loteId) {
@@ -25,6 +25,9 @@ function crearLoteBase(loteId) {
         Fecha_Display: '-',
         Fecha_Obj: null,
         Camaronera: 'Desconocida',
+        Origen_Camaronera: 'DESCONOCIDO',
+        Tipo_Tratamiento: 'NO_ESPECIFICADO',
+        Tipo_Cosecha_Codigo: '',
         Piscina: '-',
         Libras_Recibidas: 0,
         Libras_Procesadas: 0,
@@ -186,15 +189,31 @@ function obtenerFechaAnalisisTallado(row) {
 function clasificarTipoCosecha(codigoRaw) {
     const code = (codigoRaw || '').trim().toUpperCase();
     if (code === 'CVV' || code === 'CV/SS' || code.includes('CV')) {
-        return { categoria: 'PLANTA', etiqueta: 'Tratado en Planta (Vivo)' };
+        return {
+            categoria: 'PLANTA',
+            tratamientoGlobal: 'VIVO_PLANTA',
+            etiqueta: 'Vivo / Tratado en Planta'
+        };
     }
     if (code === 'CS') {
-        return { categoria: 'FINCA', etiqueta: 'Tratado en Camaronera' };
+        return {
+            categoria: 'FINCA',
+            tratamientoGlobal: 'CAMARONERA',
+            etiqueta: 'Tratado en Camaronera (CS)'
+        };
     }
     if (code === 'SS') {
-        return { categoria: 'SS', etiqueta: 'Sin Sulfito' };
+        return {
+            categoria: 'SS',
+            tratamientoGlobal: 'CAMARONERA',
+            etiqueta: 'Sin Sulfito Camaronera (SS)'
+        };
     }
-    return { categoria: 'OTRO', etiqueta: code || 'No especificado' };
+    return {
+        categoria: 'OTRO',
+        tratamientoGlobal: 'NO_ESPECIFICADO',
+        etiqueta: code || 'No especificado'
+    };
 }
 
 function procesarBloqueos(matrix, consolidadoMap) {
@@ -274,6 +293,7 @@ function procesarBloqueos(matrix, consolidadoMap) {
             : cleanLoteKey(loteRaw);
 
         const loteInfo = loteKey !== 'SIN LOTE' ? consolidadoMap.get(loteKey) : null;
+        const camName = loteInfo ? loteInfo.Camaronera : 'NO IDENTIFICADA';
 
         let tallaNorm = (rawTalla || lastTalla || 'SIN TALLA').toUpperCase();
         if (tallaNorm === 'PEUQEÑO') tallaNorm = 'PEQUEÑO';
@@ -286,7 +306,9 @@ function procesarBloqueos(matrix, consolidadoMap) {
         registros.push({
             Lote: loteKey,
             hasLote: loteKey !== 'SIN LOTE',
-            Camaronera: loteInfo ? loteInfo.Camaronera : 'NO IDENTIFICADA',
+            Camaronera: camName,
+            Origen_Camaronera: loteInfo ? loteInfo.Origen_Camaronera : clasificarOrigenCamaronera(camName),
+            Tipo_Tratamiento: loteInfo ? loteInfo.Tipo_Tratamiento : 'NO_ESPECIFICADO',
             Clasificacion_Final: loteInfo ? loteInfo.Clasificacion_Final : 'N/A',
             Fecha_Llegada: fParsed.iso,
             fechaStr: fParsed.iso,
@@ -340,7 +362,7 @@ export function consolidarDatos(datasets) {
     const lotesMap = new Map();
     const metaPorLote = new Map();
 
-    // 1. Pre-indexar metadatos de Sabores, Metabisulfito y Recepción
+    // 1. Pre-indexar metadatos de Sabores, Metabisulfito, Recepción y Tallado (Tipo de Cosecha)
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId) return;
@@ -390,6 +412,21 @@ export function consolidarDatos(datasets) {
         if (!m.lbsRespaldo && lbsRec > 0) m.lbsRespaldo = lbsRec;
     });
 
+    const tratamientoPorLote = new Map();
+    talRows.forEach((row) => {
+        const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
+        if (!loteId) return;
+        const tipoCosecha = (getVal(row, ['Tipo de Cosecha']) || '').toString().trim();
+        if (!tipoCosecha) return;
+        const clasif = clasificarTipoCosecha(tipoCosecha);
+        if (!tratamientoPorLote.has(loteId) || clasif.tratamientoGlobal !== 'NO_ESPECIFICADO') {
+            tratamientoPorLote.set(loteId, {
+                codigo: tipoCosecha,
+                tratamientoGlobal: clasif.tratamientoGlobal
+            });
+        }
+    });
+
     // 2. Procesar Liquidaciones (OMIPROD) sin duplicar cabecera del lote
     liqRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -427,6 +464,7 @@ export function consolidarDatos(datasets) {
             meta.metCam || meta.recCam || liqCam,
             meta.metPis || meta.recPis || liqPis
         );
+        l.Origen_Camaronera = clasificarOrigenCamaronera(l.Camaronera);
         l.Piscina = meta.saborPis || liqPis || meta.metPis || meta.recPis || '-';
         asignarFechaRespaldo(l, meta.fecha);
 
@@ -447,6 +485,7 @@ export function consolidarDatos(datasets) {
                 meta.liqCam || '',
                 meta.liqPis || ''
             );
+            nuevo.Origen_Camaronera = clasificarOrigenCamaronera(nuevo.Camaronera);
             nuevo.Piscina = meta.saborPis || meta.metPis || meta.recPis || '-';
             if (meta.lbsRespaldo > 0) {
                 nuevo.Libras_Recibidas = meta.lbsRespaldo;
@@ -455,6 +494,7 @@ export function consolidarDatos(datasets) {
             lotesMap.set(loteId, nuevo);
         } else {
             const existente = lotesMap.get(loteId);
+            existente.Origen_Camaronera = clasificarOrigenCamaronera(existente.Camaronera);
             if (existente.Libras_Recibidas <= 0 && meta.lbsRespaldo > 0) {
                 existente.Libras_Recibidas = meta.lbsRespaldo;
             }
@@ -462,7 +502,16 @@ export function consolidarDatos(datasets) {
         }
     });
 
-    // 4. Acumular Sabores (manteniendo suma de Combustible + Otros)
+    // Asignar tipo de tratamiento (Vivo en Planta vs Tratado en Camaronera) a cada lote
+    lotesMap.forEach((l, loteId) => {
+        const trat = tratamientoPorLote.get(loteId);
+        if (trat) {
+            l.Tipo_Tratamiento = trat.tratamientoGlobal;
+            l.Tipo_Cosecha_Codigo = trat.codigo;
+        }
+    });
+
+    // 4. Acumular Sabores (solo enteros para análisis de Página 2)
     const saborAcum = new Map();
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -537,7 +586,7 @@ export function consolidarDatos(datasets) {
         l.Sabores.cf = acc.cf / acc.lbs;
     });
 
-    // 5. Acumular Calidad Física (Metabisulfito + Hepatopáncreas, Cabeza Naranja, Muda, Ataque Bacteriano)
+    // 5. Acumular Calidad Física (Metabisulfito)
     const calAcum = new Map();
     metRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
@@ -725,6 +774,10 @@ export function consolidarDatos(datasets) {
                 ? loteCons.Camaronera
                 : resolveCamaronera(provRaw || '', pisRaw || '', '', '')
         );
+        const origenCam = loteCons ? loteCons.Origen_Camaronera : clasificarOrigenCamaronera(camaroneraNorm);
+        const tipoTrat = loteCons
+            ? loteCons.Tipo_Tratamiento
+            : (tratamientoPorLote.get(loteId)?.tratamientoGlobal || 'NO_ESPECIFICADO');
 
         const calcularEsperaContraProcesos = (dtLleg) => {
             if (!dtLleg) return { espera: null, dtProcRef: dtProcDia || dtProcNoche || null };
@@ -751,7 +804,6 @@ export function consolidarDatos(datasets) {
             return { espera, dtProcRef: validos[0].dt };
         };
 
-        // Si existen múltiples convoys (HR LLEG 1..6), crear una fila por cada fracción de llegada
         if (convoys.length > 1) {
             convoys.forEach((cv) => {
                 const nFrac = (contadorFraccionLote.get(loteId) || 0) + 1;
@@ -775,6 +827,8 @@ export function consolidarDatos(datasets) {
                     Turno: turno,
                     Flujo: flujo,
                     Camaronera: camaroneraNorm,
+                    Origen_Camaronera: origenCam,
+                    Tipo_Tratamiento: tipoTrat,
                     Piscina: (pisRaw || '-').toString().trim() || '-',
                     Total_Recibido: lbsEmbarque,
                     Lbs_Dia: lbsDia,
@@ -790,7 +844,6 @@ export function consolidarDatos(datasets) {
             return;
         }
 
-        // Caso 1 convoy o fila única: si tiene dos tandas de proceso (Día + Noche) sin desglose de convoy, desdoblar por tanda
         if (convoys.length <= 1 && tieneDia && tieneNoche && dtProcDia && dtProcNoche) {
             const dtLleg = convoys[0]?.dtLlegada || dtLlegadaBase;
             const hrLlegTxt = dtLleg ? formatearHoraCorta(dtLleg) : (convoys[0]?.hrRaw || '-');
@@ -818,6 +871,8 @@ export function consolidarDatos(datasets) {
                     Turno: t.turnoTanda,
                     Flujo: flujo,
                     Camaronera: camaroneraNorm,
+                    Origen_Camaronera: origenCam,
+                    Tipo_Tratamiento: tipoTrat,
                     Piscina: (pisRaw || '-').toString().trim() || '-',
                     Total_Recibido: t.lbs,
                     Lbs_Dia: lbsDia,
@@ -833,7 +888,6 @@ export function consolidarDatos(datasets) {
             return;
         }
 
-        // Caso estándar (Directo o fila repetida de un lote fraccionado)
         const nFrac = (contadorFraccionLote.get(loteId) || 0) + 1;
         contadorFraccionLote.set(loteId, nFrac);
         const dtLleg = convoys[0]?.dtLlegada || dtLlegadaBase;
@@ -842,7 +896,7 @@ export function consolidarDatos(datasets) {
 
         soloRecepcion.push({
             Lote: loteId,
-            Fraccion_Label: esFraccionado ? `Tanda ${nFrac}` : 'Única (Directo)',
+            Fraccion_Label: esFraccionado ? `Tanda ${nFrac}` : 'Única',
             Hora_Llegada_Display: dtLleg ? formatearHoraCorta(dtLleg) : (convoys[0]?.hrRaw || '-'),
             Hora_Proceso_Display: dtProcRef ? formatearHoraCorta(dtProcRef) : '-',
             Fecha_Llegada: fParsed.iso,
@@ -854,6 +908,8 @@ export function consolidarDatos(datasets) {
             Turno: turno,
             Flujo: flujo,
             Camaronera: camaroneraNorm,
+            Origen_Camaronera: origenCam,
+            Tipo_Tratamiento: tipoTrat,
             Piscina: (pisRaw || '-').toString().trim() || '-',
             Total_Recibido: lbsEmbarque,
             Lbs_Dia: lbsDia,
@@ -867,7 +923,7 @@ export function consolidarDatos(datasets) {
         });
     });
 
-    // 9. Procesar Residuales SO2 / Tallado (OMICCMI0001_TblPlantaAnalisisDetalle) para Página 4
+    // 9. Procesar Residuales SO2 / Tallado para Página 4
     const soloTallado = [];
     talRows.forEach((row, index) => {
         const resRaw = getVal(row, ['Resultado']);
@@ -890,9 +946,11 @@ export function consolidarDatos(datasets) {
         const pisRaw = (getVal(row, ['Piscina']) || '-').toString().trim();
         const loteCons = consolidadoMap.get(loteId);
 
-        const camaroneraFinal = loteCons
-            ? loteCons.Camaronera
-            : resolveCamaronera(camRaw, pisRaw, '', '');
+        const camaroneraFinal = normalizeCamaroneraName(
+            loteCons
+                ? loteCons.Camaronera
+                : resolveCamaronera(camRaw, pisRaw, '', '')
+        );
 
         let fechaISO = '';
         if (fechaAnalisis) {
@@ -910,7 +968,9 @@ export function consolidarDatos(datasets) {
             placa: (getVal(row, ['Placa']) || '-').toString().trim() || '-',
             resultado: resVal,
             gramaje: gramVal,
-            Camaronera: normalizeCamaroneraName(camaroneraFinal),
+            Camaronera: camaroneraFinal,
+            Origen_Camaronera: loteCons ? loteCons.Origen_Camaronera : clasificarOrigenCamaronera(camaroneraFinal),
+            Tipo_Tratamiento: clasif.tratamientoGlobal,
             piscina: pisRaw || '-',
             logistica: (getVal(row, ['Tipo de logística de pesca']) || 'Sin especificar').toString().trim(),
             turno: (getVal(row, ['TurnoEnum', 'Turno']) || 'Sin especificar').toString().trim(),
