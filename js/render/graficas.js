@@ -375,3 +375,5 @@ export function renderGraficaDispersionFIFO(canvasId, dispersion, onPointClick) 
 
     chartsActivos.set(canvasId, chart);
 }
+
+export const renderGraficaDispersionEspera = renderGraficaDispersionFIFO;
