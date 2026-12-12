@@ -1,201 +1,269 @@
 /**
- * Orquestación de la Página 1: Rendimiento y Calidad.
- * Incluye KPIs, cascada, distribución de clases (A, B, C, D), chips de filtro y sub-vistas
- * (Matriz Organoléptica vs Ranking de Camaroneras y Proveedores).
+ * Página 1: Resumen Ejecutivo y Rendimiento Industrial
+ * - KPIs ejecutivos (Libras recibidas, procesadas, rendimiento %, valor liquidado,
+ *   lotes clase D y lotes con combustible)
+ * - Gráfica de cascada Flujo de Pérdida de Valor (Recibido sin porcentaje + Basura, Rechazo/Cola, Merma/Dif., Procesado)
+ * - Gráfica de Distribución de Clases (A, B, C, D) con filtro interactivo por barra
+ * - Ranking de Camaroneras / Proveedores con semáforo de calidad y selección interactiva
+ * - Matriz Organoléptica por Lote con Talla/Gramaje, % Fresco y Sano, Muda %, Atq. Bact. %, Brq. Osc,
+ *   búsqueda, filtro por clase y exportación CSV completa
  */
 
 import { calcularRendimientoYDistribucion } from '../agregaciones/rendimiento.js';
-import { calcularFilasMatriz } from '../agregaciones/matriz.js';
 import { calcularRankingCamaroneras } from '../agregaciones/ranking.js';
-import { renderKpisPagina1 } from '../render/kpis.js';
+import { construirFilasMatriz } from '../agregaciones/matriz.js';
 import { renderGraficaCascada, renderGraficaDistribucionClases } from '../render/graficas.js';
-import { renderTablaMatriz, renderTablaRankingCamaroneras, exportarFilasACSV } from '../render/tablas.js';
+import {
+    renderTablaRankingCamaroneras,
+    renderTablaMatriz,
+    exportarFilasACSV
+} from '../render/tablas.js';
+import { formatearLibras, formatearPorcentaje, formatearMoneda } from '../util/numeros.js';
 import { escapeHtml } from '../util/texto.js';
 
-export function renderPagina1(containerEl, datosFiltrados, estado, onCambiarEstado) {
-    const p1 = estado.pagina1;
-    const lotes = datosFiltrados.consolidadoFiltrado || [];
+export function renderPagina1(container, ctx) {
+    const { lotesFiltrados, estado, actualizarEstado } = ctx;
 
-    containerEl.innerHTML = `
-        <div class="space-y-5">
-            <div id="p1-kpis"></div>
+    const kpis = calcularRendimientoYDistribucion(lotesFiltrados);
+    const lotesClaseD = lotesFiltrados.filter((l) => l.Clasificacion_Final === 'D').length;
+    const lotesCombustible = lotesFiltrados.filter((l) => (l.Sabores?.combustible_pond || 0) > 0).length;
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div class="card p-4" id="p1-card-cascada">
-                    <h2 class="text-sm font-bold text-slate-700 mb-2">Flujo de Pérdida de Valor (% sobre Recibidas)</h2>
-                    <div class="h-64"><canvas id="chart-cascada"></canvas></div>
+    const ranking = calcularRankingCamaroneras(lotesFiltrados);
+    const filasMatriz = construirFilasMatriz(lotesFiltrados, {
+        busqueda: estado.p1Busqueda || '',
+        filtroClase: estado.p1ClaseActiva || ''
+    });
+
+    const totalLbsMatriz = filasMatriz.reduce((acc, f) => acc + (f.librasRecibidas || 0), 0);
+
+    container.innerHTML = `
+        <div class="space-y-4">
+            <!-- Fila de KPIs Ejecutivos -->
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Libras Recibidas</div>
+                    <div class="text-xl font-extrabold text-slate-900 mt-1">${escapeHtml(formatearLibras(kpis.librasRecibidas))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">${lotesFiltrados.length} lotes en análisis</div>
                 </div>
-                <div class="card p-4" id="p1-card-clases">
-                    <h2 class="text-sm font-bold text-slate-700 mb-2">Distribución de Clases (A, B, C, D)</h2>
-                    <div class="h-64"><canvas id="chart-clases"></canvas></div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Libras Procesadas</div>
+                    <div class="text-xl font-extrabold text-emerald-700 mt-1">${escapeHtml(formatearLibras(kpis.librasProcesadas))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Liquidación OMIPROD</div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Rendimiento Global</div>
+                    <div class="text-xl font-extrabold text-sky-700 mt-1">${escapeHtml(formatearPorcentaje(kpis.rendimientoPct, 1))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Procesadas / Recibidas</div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Valor Liquidado</div>
+                    <div class="text-xl font-extrabold text-slate-900 mt-1">${escapeHtml(formatearMoneda(kpis.valorLiquidado))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Total facturado</div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Lotes Clase D</div>
+                    <div class="text-xl font-extrabold text-indigo-700 mt-1">${lotesClaseD}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Incluye regla combustible</div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Alerta Combustible</div>
+                    <div class="text-xl font-extrabold text-rose-600 mt-1">${lotesCombustible}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Lotes con sabor &gt; 0%</div>
                 </div>
             </div>
 
-            <div id="p1-chips" class="flex flex-wrap gap-2 items-center"></div>
-
-            <div class="card p-4 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                    <div class="inline-flex rounded-lg bg-slate-100 p-1">
-                        <button type="button" id="btn-vista-matriz" class="subtab-btn px-4 py-1.5 rounded-md text-xs ${p1.vistaActiva === 'matriz' ? 'active' : 'text-slate-700'}">
-                            Matriz Organoléptica
-                        </button>
-                        <button type="button" id="btn-vista-ranking" class="subtab-btn px-4 py-1.5 rounded-md text-xs ${p1.vistaActiva === 'ranking' ? 'active' : 'text-slate-700'}">
-                            Ranking de Camaroneras y Proveedores
-                        </button>
+            <!-- Gráficas Principales -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-sm font-bold text-slate-800">Flujo de Pérdida de Valor (% sobre Recibidas)</h3>
+                        <span class="text-[11px] text-slate-500">Base: ${escapeHtml(formatearLibras(kpis.librasRecibidas))} lbs</span>
                     </div>
-
-                    <div id="p1-controles-tabla" class="flex flex-wrap items-center gap-2"></div>
+                    <div class="h-64 relative">
+                        <canvas id="p1-chart-cascada"></canvas>
+                    </div>
                 </div>
 
-                <div id="p1-contenido-tabla"></div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-sm font-bold text-slate-800">Distribución de Calidad Procesada (Clases A - D)</h3>
+                        <div class="flex items-center gap-2">
+                            ${estado.p1ClaseActiva ? `
+                                <button id="p1-clear-clase" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-semibold hover:bg-indigo-200">
+                                    Filtro: Clase ${escapeHtml(estado.p1ClaseActiva)} ✕
+                                </button>
+                            ` : '<span class="text-[11px] text-slate-500">Clic en barra para filtrar matriz</span>'}
+                        </div>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="p1-chart-clases"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ranking de Camaroneras -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800">Ranking de Calidad por Camaronera / Proveedor</h3>
+                        <p class="text-xs text-slate-500">Haz clic en una fila para filtrar todo el tablero por esa camaronera</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${estado.camaronera ? `
+                            <button id="p1-clear-cam" class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-semibold hover:bg-sky-200">
+                                Camaronera: ${escapeHtml(estado.camaronera)} ✕
+                            </button>
+                        ` : ''}
+                        <button id="p1-export-ranking" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700">
+                            Exportar Ranking CSV
+                        </button>
+                    </div>
+                </div>
+                <div id="p1-tabla-ranking"></div>
+            </div>
+
+            <!-- Matriz Organoléptica por Lote -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800">Matriz Organoléptica y Rendimiento por Lote</h3>
+                        <p class="text-xs text-slate-500">
+                            Mostrando <strong>${filasMatriz.length}</strong> lotes (${escapeHtml(formatearLibras(totalLbsMatriz))} lbs recibidas)
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input
+                            id="p1-search-matriz"
+                            type="text"
+                            value="${escapeHtml(estado.p1Busqueda || '')}"
+                            placeholder="Buscar lote, camaronera, piscina o talla..."
+                            class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-64 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        />
+                        <select id="p1-select-clase" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                            <option value="" ${!estado.p1ClaseActiva ? 'selected' : ''}>Todas las clases</option>
+                            <option value="A" ${estado.p1ClaseActiva === 'A' ? 'selected' : ''}>Clase A</option>
+                            <option value="B" ${estado.p1ClaseActiva === 'B' ? 'selected' : ''}>Clase B</option>
+                            <option value="C" ${estado.p1ClaseActiva === 'C' ? 'selected' : ''}>Clase C</option>
+                            <option value="D" ${estado.p1ClaseActiva === 'D' ? 'selected' : ''}>Clase D</option>
+                        </select>
+                        <button id="p1-export-matriz" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold">
+                            Exportar Matriz CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div id="p1-tabla-matriz"></div>
             </div>
         </div>
     `;
 
-    const rendimientoData = calcularRendimientoYDistribucion(lotes);
-    renderKpisPagina1('p1-kpis', rendimientoData);
+    // Renderizar gráficas
+    renderGraficaCascada('p1-chart-cascada', kpis.cascada);
 
-    renderGraficaCascada('chart-cascada', rendimientoData.cascada, (idx) => {
-        if (idx === 2) {
-            onCambiarEstado((st) => {
-                st.pagina1.vistaActiva = 'ranking';
-            });
+    renderGraficaDistribucionClases(
+        'p1-chart-clases',
+        kpis.distribucionClases,
+        estado.p1ClaseActiva || '',
+        (claseCod) => {
+            const nuevaClase = estado.p1ClaseActiva === claseCod ? '' : claseCod;
+            actualizarEstado({ p1ClaseActiva: nuevaClase });
         }
+    );
+
+    // Renderizar tablas
+    renderTablaRankingCamaroneras(
+        'p1-tabla-ranking',
+        ranking,
+        estado.camaronera || '',
+        (camSeleccionada) => {
+            const nuevaCam = estado.camaronera === camSeleccionada ? '' : camSeleccionada;
+            actualizarEstado({ camaronera: nuevaCam });
+        }
+    );
+
+    renderTablaMatriz('p1-tabla-matriz', filasMatriz);
+
+    // Eventos de controles
+    document.getElementById('p1-clear-clase')?.addEventListener('click', () => {
+        actualizarEstado({ p1ClaseActiva: '' });
     });
 
-    renderGraficaDistribucionClases('chart-clases', rendimientoData.distribucionClases, p1.claseGrafica, (codigo) => {
-        onCambiarEstado((st) => {
-            st.pagina1.claseGrafica = st.pagina1.claseGrafica === codigo ? null : codigo;
-            st.pagina1.vistaActiva = 'matriz';
-        });
+    document.getElementById('p1-clear-cam')?.addEventListener('click', () => {
+        actualizarEstado({ camaronera: '' });
     });
 
-    const cardCascada = document.getElementById('p1-card-cascada');
-    if (cardCascada) {
-        cardCascada.addEventListener('dblclick', () => {
-            onCambiarEstado((st) => {
-                st.pagina1.camaroneraSeleccionada = null;
-                st.pagina1.claseGrafica = null;
-            });
-        });
-    }
-
-    const cardClases = document.getElementById('p1-card-clases');
-    if (cardClases) {
-        cardClases.addEventListener('dblclick', () => {
-            onCambiarEstado((st) => {
-                st.pagina1.claseGrafica = null;
-            });
-        });
-    }
-
-    const chipsEl = document.getElementById('p1-chips');
-    const chips = [];
-    if (p1.camaroneraSeleccionada) {
-        chips.push({
-            key: 'camaronera',
-            label: `Camaronera: ${p1.camaroneraSeleccionada} ✕`
-        });
-    }
-    if (p1.claseGrafica) {
-        chips.push({
-            key: 'clase',
-            label: `Clase ${p1.claseGrafica} ✕`
-        });
-    }
-
-    if (chipsEl) {
-        chipsEl.innerHTML = chips.map((c) => `
-            <button type="button" data-chip="${escapeHtml(c.key)}" class="p1-chip px-3 py-1 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-xs font-semibold hover:bg-sky-200">
-                ${escapeHtml(c.label)}
-            </button>
-        `).join('');
-
-        chipsEl.querySelectorAll('.p1-chip').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const k = btn.getAttribute('data-chip');
-                onCambiarEstado((st) => {
-                    if (k === 'camaronera') st.pagina1.camaroneraSeleccionada = null;
-                    if (k === 'clase') st.pagina1.claseGrafica = null;
-                });
-            });
-        });
-    }
-
-    document.getElementById('btn-vista-matriz')?.addEventListener('click', () => {
-        onCambiarEstado((st) => { st.pagina1.vistaActiva = 'matriz'; });
+    document.getElementById('p1-search-matriz')?.addEventListener('input', (e) => {
+        actualizarEstado({ p1Busqueda: e.target.value });
     });
 
-    document.getElementById('btn-vista-ranking')?.addEventListener('click', () => {
-        onCambiarEstado((st) => { st.pagina1.vistaActiva = 'ranking'; });
+    document.getElementById('p1-select-clase')?.addEventListener('change', (e) => {
+        actualizarEstado({ p1ClaseActiva: e.target.value });
     });
 
-    const controlesEl = document.getElementById('p1-controles-tabla');
-    const contenidoEl = document.getElementById('p1-contenido-tabla');
+    document.getElementById('p1-export-ranking')?.addEventListener('click', () => {
+        exportarFilasACSV(
+            'ranking_camaroneras_omarsa.csv',
+            [
+                '#', 'Camaronera', 'Estado', 'Lotes', 'Libras Procesadas',
+                '% Fresco y Sano', '% Clase A', '% Clase B', '% Clase C', '% Clase D', '% Rechazo'
+            ],
+            ranking.map((r, i) => [
+                i + 1,
+                r.camaronera,
+                r.semaforo.estado,
+                r.lotesCount,
+                Math.round(r.librasProcesadas),
+                r.frescoSanoPct.toFixed(1),
+                r.pctA.toFixed(1),
+                r.pctB.toFixed(1),
+                r.pctC.toFixed(1),
+                r.pctD.toFixed(1),
+                r.pctRechazo.toFixed(1)
+            ])
+        );
+    });
 
-    if (p1.vistaActiva === 'matriz') {
-        const filasMatriz = calcularFilasMatriz(lotes, {
-            camaroneraFiltro: p1.camaroneraSeleccionada,
-            claseFiltro: p1.claseGrafica,
-            textoBusqueda: p1.busquedaMatriz
-        });
-
-        if (controlesEl) {
-            controlesEl.innerHTML = `
-                <input id="p1-buscador-matriz" type="text" value="${escapeHtml(p1.busquedaMatriz)}" placeholder="Buscar lote, fecha, camaronera o piscina..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-64">
-                <button id="p1-export-matriz" type="button" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
-                    <i class="fa-solid fa-file-csv mr-1"></i>Exportar CSV
-                </button>
-            `;
-
-            document.getElementById('p1-buscador-matriz')?.addEventListener('input', (e) => {
-                const val = e.target.value;
-                p1.busquedaMatriz = val;
-                const actualizadas = calcularFilasMatriz(lotes, {
-                    camaroneraFiltro: p1.camaroneraSeleccionada,
-                    claseFiltro: p1.claseGrafica,
-                    textoBusqueda: val
-                });
-                renderTablaMatriz('p1-contenido-tabla', actualizadas);
-            });
-
-            document.getElementById('p1-export-matriz')?.addEventListener('click', () => {
-                exportarFilasACSV(
-                    'matriz_organoleptica_omarsa.csv',
-                    [
-                        'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Libras Recibidas',
-                        '% Fresco Sano', 'Flácido %', 'Cab. Floja %', 'Hepatopáncreas Rev. %',
-                        'Cabeza Naranja %', 'Muda %', 'Ataque Bact. %', 'Branquias Oscuras %',
-                        'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Clase B',
-                        '% Clase C', '% Clase D', '% Cola/Rechazo', 'Desviación/Descarte'
-                    ],
-                    filasMatriz.map((f) => [
-                        f.lote, f.fecha, f.camaronera, f.piscina, Math.round(f.librasRecibidas),
-                        f.frescoSanoPct.toFixed(1), f.flacidoPct.toFixed(1), f.cabFlojaPct.toFixed(1),
-                        f.hepatopancreasPct.toFixed(1), f.cabezaNaranjaPct.toFixed(1), f.mudadoPct.toFixed(1),
-                        f.ataqueBactPct.toFixed(1), f.branquiasOscurasPct.toFixed(1), f.tierraPct.toFixed(1),
-                        f.chocloPct.toFixed(1), f.combustiblePct.toFixed(2),
-                        f.pctA.toFixed(1), f.pctB.toFixed(1), f.pctC.toFixed(1),
-                        f.pctD.toFixed(1), f.pctColaRechazo.toFixed(1), f.pctDesviacionDescarte.toFixed(1)
-                    ])
-                );
-            });
-        }
-
-        if (contenidoEl) {
-            renderTablaMatriz('p1-contenido-tabla', filasMatriz);
-        }
-    } else {
-        if (controlesEl) {
-            controlesEl.innerHTML = `<span class="text-xs text-slate-500">Haz clic en una fila para filtrar la matriz por camaronera.</span>`;
-        }
-
-        const rankingFilas = calcularRankingCamaroneras(lotes, null);
-        renderTablaRankingCamaroneras('p1-contenido-tabla', rankingFilas, p1.camaroneraSeleccionada, (cam) => {
-            onCambiarEstado((st) => {
-                st.pagina1.camaroneraSeleccionada = st.pagina1.camaroneraSeleccionada === cam ? null : cam;
-                st.pagina1.vistaActiva = 'matriz';
-            });
-        });
-    }
+    document.getElementById('p1-export-matriz')?.addEventListener('click', () => {
+        exportarFilasACSV(
+            'matriz_organoleptica_omarsa.csv',
+            [
+                'Lote', 'Fecha', 'Camaronera', 'Piscina', 'Talla / Gramaje', 'Libras Recibidas',
+                '% Fresco y Sano', 'Muda %', 'Flácido %', 'Cab. Floja %', 'Hepatopáncreas Rev. %',
+                'Cabeza Naranja %', 'Atq. Bact. %', 'Brq. Osc %',
+                'Tierra %', 'Sabor Choclo %', 'Combustible %', '% Clase A', '% Clase B',
+                '% Clase C', '% Clase D', '% Cola/Rechazo', 'Desviación/Descarte'
+            ],
+            filasMatriz.map((f) => [
+                f.lote,
+                f.fecha,
+                f.camaronera,
+                f.piscina,
+                f.talla,
+                Math.round(f.librasRecibidas),
+                f.frescoSanoPct.toFixed(1),
+                f.mudadoPct.toFixed(1),
+                f.flacidoPct.toFixed(1),
+                f.cabFlojaPct.toFixed(1),
+                f.hepatopancreasPct.toFixed(1),
+                f.cabezaNaranjaPct.toFixed(1),
+                f.ataqueBactPct.toFixed(1),
+                f.branquiasOscurasPct !== null ? f.branquiasOscurasPct.toFixed(1) : '',
+                f.tierraPct.toFixed(1),
+                f.chocloPct.toFixed(1),
+                f.combustiblePct.toFixed(2),
+                f.pctA.toFixed(1),
+                f.pctB.toFixed(1),
+                f.pctC.toFixed(1),
+                f.pctD.toFixed(1),
+                f.pctColaRechazo.toFixed(1),
+                f.pctDesviacionDescarte.toFixed(1)
+            ])
+        );
+    });
 }
