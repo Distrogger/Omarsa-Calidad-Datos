@@ -1,14 +1,14 @@
 /**
  * Página 2: Análisis Sensorial (Sabores en Camarón Entero) y Matriz Organoléptica
- * - KPIs sensoriales ponderados (Sabor Característico, Tierra, Combustible/Otro, Choclo, Gallinaza, Mangle)
+ * - KPIs sensoriales normalizados al 100.0% (Sabor Característico, Combustible, Tierra, Atípicos: Choclo/Mangle/Gallinaza)
  * - Dona de composición sensorial
  * - Ranking horizontal Top Camaroneras con Sabor Combustible (filtro interactivo)
- * - Tendencia temporal de defectos sensoriales
- * - Matriz Organoléptica filtrada para lotes con análisis sensorial (con Talla/Gramaje,
+ * - Tendencia diaria de defectos sensoriales (atípicos vs solo combustible)
+ * - Matriz Organoléptica filtrada para lotes con evaluación sensorial (con Talla/Gramaje,
  *   % Fresco y Sano, Muda %, Atq. Bact. %, Brq. Osc y exportación CSV completa)
  */
 
-import { calcularAnaliticaSabores } from '../agregaciones/sabores.js';
+import { calcularAnalisisSabores } from '../agregaciones/sabores.js';
 import { construirFilasMatriz } from '../agregaciones/matriz.js';
 import {
     renderGraficaDonaSabores,
@@ -22,7 +22,12 @@ import { escapeHtml } from '../util/texto.js';
 export function renderPagina2(container, ctx) {
     const { lotesFiltrados, estado, actualizarEstado } = ctx;
 
-    const sabores = calcularAnaliticaSabores(lotesFiltrados);
+    const modoTendencia = estado.p2ModoTendencia || 'atipicos';
+    const sabores = calcularAnalisisSabores(lotesFiltrados, {
+        camaroneraSeleccionada: estado.camaronera || null,
+        modoTendencia
+    });
+
     const filasMatrizP2 = construirFilasMatriz(lotesFiltrados, {
         soloConSabor: true,
         busqueda: estado.p2Busqueda || '',
@@ -35,18 +40,12 @@ export function renderPagina2(container, ctx) {
 
     container.innerHTML = `
         <div class="space-y-4">
-            <!-- KPIs Sensoriales -->
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <!-- KPIs Sensoriales (cierran al 100.0%) -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Característico</div>
                     <div class="text-xl font-extrabold text-emerald-700 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.caracteristicoPct, 1))}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">${sabores.totalLotesEvaluados} lotes evaluados</div>
-                </div>
-
-                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Tierra (Entero)</div>
-                    <div class="text-xl font-extrabold text-amber-600 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.tierraPct, 2))}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">Ponderado por libras</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(formatearLibras(sabores.librasTotales))} lbs evaluadas</div>
                 </div>
 
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
@@ -56,21 +55,15 @@ export function renderPagina2(container, ctx) {
                 </div>
 
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Choclo</div>
-                    <div class="text-xl font-extrabold text-orange-600 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.chocloPct, 2))}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">Ponderado por libras</div>
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Tierra (Entero)</div>
+                    <div class="text-xl font-extrabold text-amber-600 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.tierraPct, 1))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Muy leve + leve + fuerte</div>
                 </div>
 
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Gallinaza</div>
-                    <div class="text-xl font-extrabold text-sky-700 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.gallinazaPct, 2))}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">Ponderado por libras</div>
-                </div>
-
-                <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Mangle</div>
-                    <div class="text-xl font-extrabold text-red-700 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.manglePct, 2))}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">Ponderado por libras</div>
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Atípicos (Choclo/Mangle/Gall.)</div>
+                    <div class="text-xl font-extrabold text-orange-600 mt-1">${escapeHtml(formatearPorcentaje(sabores.kpis.atipicosTotalPct, 1))}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Suma pond. otros sabores</div>
                 </div>
             </div>
 
@@ -98,7 +91,13 @@ export function renderPagina2(container, ctx) {
                 </div>
 
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                    <h3 class="text-sm font-bold text-slate-800 mb-2">Evolución Mensual de Defectos de Sabor</h3>
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-sm font-bold text-slate-800">Tendencia Diaria de Defectos</h3>
+                        <select id="p2-select-tendencia" class="px-2 py-0.5 text-[11px] border border-slate-300 rounded bg-white">
+                            <option value="atipicos" ${modoTendencia === 'atipicos' ? 'selected' : ''}>Todos los defectos</option>
+                            <option value="combustible" ${modoTendencia === 'combustible' ? 'selected' : ''}>Solo Combustible</option>
+                        </select>
+                    </div>
                     <div class="h-64 relative">
                         <canvas id="p2-chart-tendencia"></canvas>
                     </div>
@@ -177,6 +176,10 @@ export function renderPagina2(container, ctx) {
     // Eventos
     document.getElementById('p2-clear-cam')?.addEventListener('click', () => {
         actualizarEstado({ camaronera: '' });
+    });
+
+    document.getElementById('p2-select-tendencia')?.addEventListener('change', (e) => {
+        actualizarEstado({ p2ModoTendencia: e.target.value });
     });
 
     document.getElementById('p2-search-matriz')?.addEventListener('input', (e) => {
