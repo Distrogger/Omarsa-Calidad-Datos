@@ -40,11 +40,11 @@ export function renderGraficaCascada(canvasId, cascada, onBarClick) {
                 label: '% sobre Recibido',
                 data: cascada.porcentajes,
                 backgroundColor: [
-                    PALETA_COLORES.primario,
-                    PALETA_COLORES.neutro,
-                    PALETA_COLORES.peligro,
-                    PALETA_COLORES.alerta,
-                    PALETA_COLORES.exito
+                    PALETA_COLORES?.azul || '#0284c7',
+                    PALETA_COLORES?.gris || '#64748b',
+                    PALETA_COLORES?.rojo || '#ef4444',
+                    PALETA_COLORES?.ambar || '#f59e0b',
+                    PALETA_COLORES?.verde || '#10b981'
                 ],
                 borderRadius: 6
             }]
@@ -93,15 +93,15 @@ export function renderGraficaCascada(canvasId, cascada, onBarClick) {
     chartsActivos.set(canvasId, chart);
 }
 
-export function renderGraficaDistribucionClases(canvasId, dist, claseActiva, onBarClick) {
+export function renderGraficaDistribucionClases(canvasId, dist, claseActiva, onSliceClick) {
     const canvas = obtenerCanvas(canvasId);
     if (!canvas) return;
 
     const coloresBase = [
-        PALETA_COLORES.claseA,
-        PALETA_COLORES.claseB,
-        PALETA_COLORES.claseC,
-        PALETA_COLORES.claseD
+        PALETA_COLORES?.claseA || '#10b981',
+        PALETA_COLORES?.claseB || '#f59e0b',
+        PALETA_COLORES?.claseC || '#ef4444',
+        PALETA_COLORES?.claseD || '#6366f1'
     ];
 
     const colores = dist.codigos.map((cod, i) => {
@@ -110,49 +110,45 @@ export function renderGraficaDistribucionClases(canvasId, dist, claseActiva, onB
     });
 
     const chart = new window.Chart(canvas, {
-        type: 'bar',
+        type: 'doughnut',
         data: {
             labels: dist.etiquetas,
             datasets: [{
                 label: 'Libras por Clase',
                 data: dist.porcentajes,
                 backgroundColor: colores,
-                borderRadius: 6
+                borderWidth: 2,
+                borderColor: '#ffffff'
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            cutout: '55%',
             onClick: (_, elements) => {
-                if (elements && elements.length > 0 && typeof onBarClick === 'function') {
-                    onBarClick(dist.codigos[elements[0].index]);
+                if (elements && elements.length > 0 && typeof onSliceClick === 'function') {
+                    onSliceClick(dist.codigos[elements[0].index]);
                 }
             },
             plugins: {
-                legend: { display: false },
+                legend: {
+                    position: 'right',
+                    labels: { boxWidth: 12, font: { size: 11 } }
+                },
                 tooltip: {
                     callbacks: {
                         label: (ctx) => {
                             const idx = ctx.dataIndex;
                             const pct = formatearPorcentaje(ctx.raw, 1);
                             const lbs = formatearLibras(dist.libras[idx] || 0);
-                            return `${pct} (${lbs} lbs)`;
+                            return `${dist.etiquetas[idx]}: ${pct} (${lbs} lbs)`;
                         }
                     }
                 },
                 datalabels: {
-                    anchor: 'end',
-                    align: 'top',
-                    color: '#1e293b',
+                    color: '#ffffff',
                     font: { weight: 'bold', size: 11 },
-                    formatter: (val) => formatearPorcentaje(val, 1)
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    max: 115,
-                    ticks: { callback: (v) => `${v}%` }
+                    formatter: (val) => (val >= 2 ? formatearPorcentaje(val, 1) : '')
                 }
             }
         }
@@ -172,9 +168,9 @@ export function renderGraficaDonaSabores(canvasId, dona) {
             datasets: [{
                 data: dona.valores,
                 backgroundColor: [
-                    PALETA_COLORES.exito,
-                    PALETA_COLORES.combustible,
-                    PALETA_COLORES.alerta,
+                    PALETA_COLORES?.verde || '#10b981',
+                    PALETA_COLORES?.combustible || '#7c3aed',
+                    PALETA_COLORES?.ambar || '#f59e0b',
                     '#f97316',
                     '#0284c7',
                     '#dc2626'
@@ -204,9 +200,12 @@ export function renderGraficaTopCombustible(canvasId, topLista, camSeleccionada,
 
     const labels = topLista.map((item) => item.camaronera);
     const valores = topLista.map((item) => item.combustiblePct);
+    const baseComb = PALETA_COLORES?.combustible || '#7c3aed';
+    const basePeligro = PALETA_COLORES?.rojo || '#ef4444';
+
     const colores = labels.map((cam) => {
-        if (!camSeleccionada) return PALETA_COLORES.combustible;
-        return camSeleccionada === cam ? PALETA_COLORES.peligro : `${PALETA_COLORES.combustible}55`;
+        if (!camSeleccionada) return baseComb;
+        return camSeleccionada === cam ? basePeligro : `${baseComb}55`;
     });
 
     const chart = new window.Chart(canvas, {
@@ -256,11 +255,11 @@ export function renderGraficaTendenciaSabores(canvasId, tendencia) {
     if (!canvas) return;
 
     const paleta = [
-        PALETA_COLORES.alerta,
+        '#f59e0b',
         '#f97316',
-        PALETA_COLORES.primario,
-        PALETA_COLORES.peligro,
-        PALETA_COLORES.combustible
+        '#0284c7',
+        '#ef4444',
+        '#7c3aed'
     ];
 
     const datasets = tendencia.series.map((s, idx) => ({
