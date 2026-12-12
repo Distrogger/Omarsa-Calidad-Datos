@@ -23,15 +23,31 @@ function normalizarContextoPagina(arg1, arg2, arg3) {
         };
     }
     const ctx = arg1 || {};
-    const lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.consolidado || [];
+    let lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.datos || ctx.consolidado;
+
+    if (!Array.isArray(lotes)) {
+        for (const val of Object.values(ctx)) {
+            if (Array.isArray(val)) {
+                lotes = val;
+                break;
+            }
+        }
+    }
+
     const estado = ctx.estado || ctx.filtros || {};
     const actualizarEstado = typeof ctx.actualizarEstado === 'function'
         ? ctx.actualizarEstado
-        : (typeof ctx.onStateChange === 'function'
-            ? ctx.onStateChange
-            : (typeof arg2 === 'function' ? arg2 : () => {}));
+        : (typeof ctx.setEstado === 'function'
+            ? ctx.setEstado
+            : (typeof ctx.onStateChange === 'function'
+                ? ctx.onStateChange
+                : (typeof arg2 === 'function' ? arg2 : () => {})));
 
-    return { lotesFiltrados: lotes, estado, actualizarEstado };
+    return {
+        lotesFiltrados: Array.isArray(lotes) ? lotes : [],
+        estado,
+        actualizarEstado
+    };
 }
 
 export function renderPagina1(container, arg1, arg2, arg3) {
@@ -51,7 +67,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
 
     container.innerHTML = `
         <div class="space-y-4">
-            <!-- Fila de KPIs Ejecutivos -->
             <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Libras Recibidas</div>
@@ -90,7 +105,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
-            <!-- Gráficas Principales -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                     <div class="flex items-center justify-between mb-2">
@@ -119,7 +133,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
-            <!-- Ranking de Camaroneras -->
             <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -140,7 +153,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
                 <div id="p1-tabla-ranking"></div>
             </div>
 
-            <!-- Matriz Organoléptica por Lote -->
             <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <div>
@@ -176,7 +188,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
         </div>
     `;
 
-    // Renderizar gráficas
     renderGraficaCascada('p1-chart-cascada', kpis.cascada);
 
     renderGraficaDistribucionClases(
@@ -189,7 +200,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
         }
     );
 
-    // Renderizar tablas
     renderTablaRankingCamaroneras(
         'p1-tabla-ranking',
         ranking,
@@ -202,7 +212,6 @@ export function renderPagina1(container, arg1, arg2, arg3) {
 
     renderTablaMatriz('p1-tabla-matriz', filasMatriz);
 
-    // Eventos de controles
     document.getElementById('p1-clear-clase')?.addEventListener('click', () => {
         actualizarEstado({ p1ClaseActiva: '' });
     });
