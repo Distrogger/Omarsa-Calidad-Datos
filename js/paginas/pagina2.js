@@ -1,11 +1,5 @@
 /**
  * Página 2: Análisis Sensorial (Sabores en Camarón Entero) y Matriz Organoléptica
- * - KPIs sensoriales normalizados al 100.0% (Sabor Característico, Combustible, Tierra, Atípicos: Choclo/Mangle/Gallinaza)
- * - Dona de composición sensorial
- * - Ranking horizontal Top Camaroneras con Sabor Combustible (filtro interactivo)
- * - Tendencia diaria de defectos sensoriales (atípicos vs solo combustible)
- * - Matriz Organoléptica filtrada para lotes con evaluación sensorial (con Talla/Gramaje,
- *   % Fresco y Sano, Muda %, Atq. Bact. %, Brq. Osc y exportación CSV completa)
  */
 
 import { calcularAnalisisSabores } from '../agregaciones/sabores.js';
@@ -19,8 +13,28 @@ import { renderTablaMatriz, exportarFilasACSV } from '../render/tablas.js';
 import { formatearLibras, formatearPorcentaje } from '../util/numeros.js';
 import { escapeHtml } from '../util/texto.js';
 
-export function renderPagina2(container, ctx) {
-    const { lotesFiltrados, estado, actualizarEstado } = ctx;
+function normalizarContextoPagina(arg1, arg2, arg3) {
+    if (Array.isArray(arg1)) {
+        return {
+            lotesFiltrados: arg1,
+            estado: arg2 || {},
+            actualizarEstado: typeof arg3 === 'function' ? arg3 : () => {}
+        };
+    }
+    const ctx = arg1 || {};
+    const lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.consolidado || [];
+    const estado = ctx.estado || ctx.filtros || {};
+    const actualizarEstado = typeof ctx.actualizarEstado === 'function'
+        ? ctx.actualizarEstado
+        : (typeof ctx.onStateChange === 'function'
+            ? ctx.onStateChange
+            : (typeof arg2 === 'function' ? arg2 : () => {}));
+
+    return { lotesFiltrados: lotes, estado, actualizarEstado };
+}
+
+export function renderPagina2(container, arg1, arg2, arg3) {
+    const { lotesFiltrados, estado, actualizarEstado } = normalizarContextoPagina(arg1, arg2, arg3);
 
     const modoTendencia = estado.p2ModoTendencia || 'atipicos';
     const sabores = calcularAnalisisSabores(lotesFiltrados, {
