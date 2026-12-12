@@ -22,15 +22,31 @@ function normalizarContextoPagina(arg1, arg2, arg3) {
         };
     }
     const ctx = arg1 || {};
-    const lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.consolidado || [];
+    let lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.datos || ctx.consolidado;
+
+    if (!Array.isArray(lotes)) {
+        for (const val of Object.values(ctx)) {
+            if (Array.isArray(val)) {
+                lotes = val;
+                break;
+            }
+        }
+    }
+
     const estado = ctx.estado || ctx.filtros || {};
     const actualizarEstado = typeof ctx.actualizarEstado === 'function'
         ? ctx.actualizarEstado
-        : (typeof ctx.onStateChange === 'function'
-            ? ctx.onStateChange
-            : (typeof arg2 === 'function' ? arg2 : () => {}));
+        : (typeof ctx.setEstado === 'function'
+            ? ctx.setEstado
+            : (typeof ctx.onStateChange === 'function'
+                ? ctx.onStateChange
+                : (typeof arg2 === 'function' ? arg2 : () => {})));
 
-    return { lotesFiltrados: lotes, estado, actualizarEstado };
+    return {
+        lotesFiltrados: Array.isArray(lotes) ? lotes : [],
+        estado,
+        actualizarEstado
+    };
 }
 
 export function renderPagina2(container, arg1, arg2, arg3) {
@@ -54,7 +70,6 @@ export function renderPagina2(container, arg1, arg2, arg3) {
 
     container.innerHTML = `
         <div class="space-y-4">
-            <!-- KPIs Sensoriales (cierran al 100.0%) -->
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Característico</div>
@@ -81,7 +96,6 @@ export function renderPagina2(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
-            <!-- Gráficas Sensoriales -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                     <h3 class="text-sm font-bold text-slate-800 mb-2">Composición Sensorial Global (Entero)</h3>
@@ -118,7 +132,6 @@ export function renderPagina2(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
-            <!-- Matriz Organoléptica con Evaluación Sensorial -->
             <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <div>
@@ -169,7 +182,6 @@ export function renderPagina2(container, arg1, arg2, arg3) {
         </div>
     `;
 
-    // Renderizar gráficas
     renderGraficaDonaSabores('p2-chart-dona', sabores.dona);
 
     renderGraficaTopCombustible(
@@ -184,10 +196,8 @@ export function renderPagina2(container, arg1, arg2, arg3) {
 
     renderGraficaTendenciaSabores('p2-chart-tendencia', sabores.tendencia);
 
-    // Renderizar tabla
     renderTablaMatriz('p2-tabla-matriz', filasMatrizP2);
 
-    // Eventos
     document.getElementById('p2-clear-cam')?.addEventListener('click', () => {
         actualizarEstado({ camaronera: '' });
     });
