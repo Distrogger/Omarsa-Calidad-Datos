@@ -30,7 +30,7 @@ export function calcularRendimientoYDistribucion(lotesFiltrados) {
 
     const cascada = {
         baseLibras: librasRecibidas,
-        etiquetas: ['Recibido (100%)', 'Basura', 'Rechazo / Cola', 'Merma / Dif.', 'Procesado'],
+        etiquetas: ['Recibido', 'Basura', 'Rechazo / Cola', 'Merma / Dif.', 'Procesado'],
         porcentajes: [
             librasRecibidas > 0 ? 100 : 0,
             librasRecibidas > 0 ? (basura / librasRecibidas) * 100 : 0,
