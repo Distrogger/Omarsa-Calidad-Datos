@@ -1,6 +1,7 @@
 /**
  * Renderizado de tablas compactas (encabezados cortos, sin subtítulos en clases,
- * nombres de camaroneras en dos líneas y columna Desviación/Descarte).
+ * nombres de camaroneras en dos líneas, Talla / Gramaje, Muda % después de % Fresco y Sano,
+ * Brq. Osc, Atq. Bact. % y Desv./Desc.).
  */
 
 import { escapeHtml } from '../util/texto.js';
@@ -51,13 +52,14 @@ export function renderTablaMatriz(containerId, filas) {
             <td class="px-2 py-1.5 text-slate-600 whitespace-nowrap">${escapeHtml(f.fecha)}</td>
             <td class="px-2 py-1.5 text-slate-800">${renderCeldaCamaronera2Lineas(f.camaronera)}</td>
             <td class="px-2 py-1.5 text-slate-600 whitespace-nowrap">${escapeHtml(f.piscina)}</td>
+            <td class="px-2 py-1.5 text-center font-medium text-sky-800 whitespace-nowrap">${escapeHtml(f.talla || '-')}</td>
             <td class="px-2 py-1.5 text-right font-mono text-slate-700 whitespace-nowrap">${escapeHtml(formatearLibras(f.librasRecibidas))}</td>
             <td class="px-2 py-1.5 text-right font-semibold text-emerald-700 whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.frescoSanoPct, 1))}</td>
+            <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.mudadoPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.flacidoPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.cabFlojaPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.hepatopancreasPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.cabezaNaranjaPct, 1))}</td>
-            <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.mudadoPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.ataqueBactPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.branquiasOscurasPct, 1))}</td>
             <td class="px-2 py-1.5 text-right whitespace-nowrap">${escapeHtml(formatearPorcentaje(f.tierraPct, 1))}</td>
@@ -81,15 +83,16 @@ export function renderTablaMatriz(containerId, filas) {
                         <th class="px-2 py-2 whitespace-nowrap">Fecha</th>
                         <th class="px-2 py-2">Camaronera</th>
                         <th class="px-2 py-2 whitespace-nowrap">Pisc.</th>
+                        <th class="px-2 py-2 text-center whitespace-nowrap">Talla / Gram.</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Lbs Rec.</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco y Sano</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">Muda %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Flác. %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Cab. Flj %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Hepato %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Cab. Nar %</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">Muda %</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">Bact. %</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">Branq. %</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">Atq. Bact. %</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">Brq. Osc</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Tierra %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Choclo %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Comb. %</th>
@@ -164,7 +167,7 @@ export function renderTablaRankingCamaroneras(containerId, filas, camaroneraResa
                         <th class="px-2 py-2">Camaronera / Prov.</th>
                         <th class="px-2 py-2 text-center whitespace-nowrap">Estado</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Lbs Proc.</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco y Sano</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">% Clase A</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">% Clase B</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">% Clase C</th>
@@ -243,7 +246,7 @@ export function renderTablaDetalladaFIFO(containerId, filas, loteSeleccionado) {
                         <th class="px-2 py-2 text-center whitespace-nowrap">Hr Proc.</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Lbs Emb.</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Espera</th>
-                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco</th>
+                        <th class="px-2 py-2 text-right whitespace-nowrap">% Fresco y Sano</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">Flác+C.Flj %</th>
                         <th class="px-2 py-2 text-right whitespace-nowrap">C.Desp+Mel %</th>
                     </tr>
