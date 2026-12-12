@@ -13,34 +13,56 @@ import { renderTablaMatriz, exportarFilasACSV } from '../render/tablas.js';
 import { formatearLibras, formatearPorcentaje } from '../util/numeros.js';
 import { escapeHtml } from '../util/texto.js';
 
-function normalizarContextoPagina(arg1, arg2, arg3) {
-    if (Array.isArray(arg1)) {
-        return {
-            lotesFiltrados: arg1,
-            estado: arg2 || {},
-            actualizarEstado: typeof arg3 === 'function' ? arg3 : () => {}
-        };
-    }
-    const ctx = arg1 || {};
-    let lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.datos || ctx.consolidado;
+function extraerDatosDeArgumentos(...args) {
+    let lotes = null;
+    let estado = {};
+    let actualizarEstado = () => {};
 
-    if (!Array.isArray(lotes)) {
-        for (const val of Object.values(ctx)) {
-            if (Array.isArray(val)) {
-                lotes = val;
-                break;
+    const esListaLotes = (arr) => Array.isArray(arr) && (arr.length === 0 || (arr[0] && typeof arr[0] === 'object' && ('Lote' in arr[0] || 'Libras_Recibidas' in arr[0])));
+
+    for (const arg of args) {
+        if (!arg) continue;
+        if (typeof arg === 'function') {
+            actualizarEstado = arg;
+            continue;
+        }
+        if (esListaLotes(arg)) {
+            lotes = arg;
+            continue;
+        }
+        if (typeof arg === 'object') {
+            if (arg.estado || arg.filtros) {
+                estado = arg.estado || arg.filtros;
+            } else if ('camaronera' in arg || 'fechaDesde' in arg || 'tabActiva' in arg || 'paginaActiva' in arg) {
+                estado = arg;
+            }
+            for (const fnKey of ['actualizarEstado', 'setEstado', 'onStateChange', 'actualizarFiltros', 'onChange']) {
+                if (typeof arg[fnKey] === 'function') actualizarEstado = arg[fnKey];
+            }
+            const candidatos = [
+                arg.lotesFiltrados,
+                arg.lotes,
+                arg.datosFiltrados,
+                arg.datos?.consolidado,
+                arg.consolidado,
+                arg.data
+            ];
+            for (const c of candidatos) {
+                if (esListaLotes(c)) {
+                    lotes = c;
+                    break;
+                }
+            }
+            if (!lotes) {
+                for (const val of Object.values(arg)) {
+                    if (esListaLotes(val)) {
+                        lotes = val;
+                        break;
+                    }
+                }
             }
         }
     }
-
-    const estado = ctx.estado || ctx.filtros || {};
-    const actualizarEstado = typeof ctx.actualizarEstado === 'function'
-        ? ctx.actualizarEstado
-        : (typeof ctx.setEstado === 'function'
-            ? ctx.setEstado
-            : (typeof ctx.onStateChange === 'function'
-                ? ctx.onStateChange
-                : (typeof arg2 === 'function' ? arg2 : () => {})));
 
     return {
         lotesFiltrados: Array.isArray(lotes) ? lotes : [],
@@ -49,8 +71,8 @@ function normalizarContextoPagina(arg1, arg2, arg3) {
     };
 }
 
-export function renderPagina2(container, arg1, arg2, arg3) {
-    const { lotesFiltrados, estado, actualizarEstado } = normalizarContextoPagina(arg1, arg2, arg3);
+export function renderPagina2(container, ...args) {
+    const { lotesFiltrados, estado, actualizarEstado } = extraerDatosDeArgumentos(...args);
 
     const modoTendencia = estado.p2ModoTendencia || 'atipicos';
     const sabores = calcularAnalisisSabores(lotesFiltrados, {
@@ -70,6 +92,7 @@ export function renderPagina2(container, arg1, arg2, arg3) {
 
     container.innerHTML = `
         <div class="space-y-4">
+            <!-- KPIs Sensoriales -->
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sabor Característico</div>
@@ -96,6 +119,7 @@ export function renderPagina2(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
+            <!-- Gráficas Sensoriales -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                     <h3 class="text-sm font-bold text-slate-800 mb-2">Composición Sensorial Global (Entero)</h3>
@@ -132,6 +156,7 @@ export function renderPagina2(container, arg1, arg2, arg3) {
                 </div>
             </div>
 
+            <!-- Matriz Organoléptica con Evaluación Sensorial -->
             <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <div>
