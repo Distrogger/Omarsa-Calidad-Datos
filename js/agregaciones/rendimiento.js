@@ -4,6 +4,8 @@
  */
 
 export function calcularRendimientoYDistribucion(lotesFiltrados) {
+    const lista = Array.isArray(lotesFiltrados) ? lotesFiltrados : [];
+
     let librasRecibidas = 0;
     let librasProcesadas = 0;
     let basura = 0;
@@ -12,7 +14,7 @@ export function calcularRendimientoYDistribucion(lotesFiltrados) {
 
     const clases = { A: 0, B: 0, C: 0, D: 0 };
 
-    lotesFiltrados.forEach((l) => {
+    lista.forEach((l) => {
         librasRecibidas += l.Libras_Recibidas || 0;
         librasProcesadas += l.Libras_Procesadas || 0;
         basura += l.Basura || 0;
