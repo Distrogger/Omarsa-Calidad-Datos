@@ -1,9 +1,8 @@
 /**
  * Cruce por Lote de las fuentes de datos, regla de Clase D por combustible/otro,
- * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas y
- * columna Desviación/Descarte para cerrar al 100%, origen Camaronera (Propia vs Tercero),
- * tipo de tratamiento (Vivo en Planta CVV/CV/SS vs Tratado en Camaronera CS/SS),
- * Recepción FIFO (desdoblada por fracción/convoy), Residuales SO2 y Bloqueos.
+ * cubo de Rechazo/Cola, cálculo de % Cola/Rechazo sobre Libras Procesadas,
+ * normalización estricta [0-100%] para Calidad Física (% Fresco y Sano),
+ * extracción de Talla / Gramaje por lote, origen Camaronera, Recepción FIFO, SO2 y Bloqueos.
  */
 
 import { CONFIG_ARCHIVOS } from '../config.js';
@@ -29,6 +28,8 @@ function crearLoteBase(loteId) {
         Tipo_Tratamiento: 'NO_ESPECIFICADO',
         Tipo_Cosecha_Codigo: '',
         Piscina: '-',
+        Talla_Display: '-',
+        Gramaje_Prom: 0,
         Libras_Recibidas: 0,
         Libras_Procesadas: 0,
         Basura: 0,
@@ -77,6 +78,19 @@ function crearLoteBase(loteId) {
             tiene_dato: false
         }
     };
+}
+
+function normalizarPct0a100(rawVal, decSep) {
+    if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') return 0;
+    let val = parseNum(rawVal, decSep);
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    if (val > 0 && val <= 1) {
+        val = val * 100;
+    }
+    while (val > 100 && val <= 10000) {
+        val = val / 10;
+    }
+    return Math.min(100, Math.max(0, val));
 }
 
 function asignarFechaRespaldo(loteObj, fechaParsed) {
@@ -361,8 +375,18 @@ export function consolidarDatos(datasets) {
 
     const lotesMap = new Map();
     const metaPorLote = new Map();
+    const tallasPorLote = new Map();
+    const gramajePorLote = new Map();
 
-    // 1. Pre-indexar metadatos de Sabores, Metabisulfito, Recepción y Tallado (Tipo de Cosecha)
+    const registrarTallaLote = (loteId, tallaRaw, peso = 1) => {
+        const t = String(tallaRaw || '').trim().toUpperCase();
+        if (!t || t === '-' || t === 'NAN' || t === '(EN BLANCO)' || t === 'SIN TALLA') return;
+        if (!tallasPorLote.has(loteId)) tallasPorLote.set(loteId, new Map());
+        const m = tallasPorLote.get(loteId);
+        m.set(t, (m.get(t) || 0) + (peso > 0 ? peso : 1));
+    };
+
+    // 1. Pre-indexar metadatos de Sabores, Metabisulfito, Recepción y Tallado
     sabRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId) return;
@@ -371,6 +395,8 @@ export function consolidarDatos(datasets) {
         const camRaw = getVal(row, ['Camaronera', 'Proveedor']);
         const pisRaw = getVal(row, ['Piscina']);
         const lbsRaw = parseNum(getVal(row, ['Libras recibidas total', 'Libras recibidas']), decSab);
+        const tallaRaw = getVal(row, ['Talla', 'Talla Comercial', 'Calibre', 'Tamaño']);
+        if (tallaRaw) registrarTallaLote(loteId, tallaRaw, lbsRaw || 1);
 
         if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
@@ -387,6 +413,8 @@ export function consolidarDatos(datasets) {
         const camRaw = getVal(row, ['Camaronera']);
         const pisRaw = getVal(row, ['Piscina']);
         const lbsRaw = parseNum(getVal(row, ['Libras recibidas']), decMet);
+        const tallaRaw = getVal(row, ['Talla', 'Talla Comercial', 'Calibre', 'Tamaño']);
+        if (tallaRaw) registrarTallaLote(loteId, tallaRaw, lbsRaw || 1);
 
         if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
@@ -403,6 +431,8 @@ export function consolidarDatos(datasets) {
         const provRaw = getVal(row, ['PROVEEDOR']);
         const pisRaw = getVal(row, ['PISCINA', 'PISC']);
         const lbsRec = parseNum(getVal(row, ['TOTAL RECIBIDO']), decRec);
+        const tallaRaw = getVal(row, ['TALLA', 'Talla', 'TALLA COMERCIAL', 'CALIBRE', 'GRAMAJE']);
+        if (tallaRaw) registrarTallaLote(loteId, tallaRaw, lbsRec || 1);
 
         if (!metaPorLote.has(loteId)) metaPorLote.set(loteId, {});
         const m = metaPorLote.get(loteId);
@@ -416,6 +446,18 @@ export function consolidarDatos(datasets) {
     talRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId) return;
+
+        const gramVal = parseNum(getVal(row, ['Gramaje']), decTal);
+        if (!Number.isNaN(gramVal) && gramVal > 0) {
+            if (!gramajePorLote.has(loteId)) gramajePorLote.set(loteId, { sum: 0, count: 0 });
+            const gAcc = gramajePorLote.get(loteId);
+            gAcc.sum += gramVal;
+            gAcc.count += 1;
+        }
+
+        const tallaTal = getVal(row, ['Talla', 'Talla Comercial', 'Calibre']);
+        if (tallaTal) registrarTallaLote(loteId, tallaTal, 1);
+
         const tipoCosecha = (getVal(row, ['Tipo de Cosecha']) || '').toString().trim();
         if (!tipoCosecha) return;
         const clasif = clasificarTipoCosecha(tipoCosecha);
@@ -446,6 +488,8 @@ export function consolidarDatos(datasets) {
         const lbsTot = parseNum(getVal(row, ['Libras Totales']), decLiq);
         const claseRaw = (getVal(row, ['Clase']) || '').toString().trim().toUpperCase();
         const mpLiq = (getVal(row, ['Materia Prima a liquidar']) || '').toString().trim().toUpperCase();
+        const tallaLiq = getVal(row, ['Talla', 'Talla Comercial', 'Calibre', 'Tamaño', 'Descripcion Talla']);
+        if (tallaLiq) registrarTallaLote(loteId, tallaLiq, lbsTot || lbsProc || 1);
 
         if (lbsRec > l.Libras_Recibidas) l.Libras_Recibidas = lbsRec;
         if (lbsProc > l.Libras_Procesadas) l.Libras_Procesadas = lbsProc;
@@ -502,12 +546,29 @@ export function consolidarDatos(datasets) {
         }
     });
 
-    // Asignar tipo de tratamiento (Vivo en Planta vs Tratado en Camaronera) a cada lote
+    // Asignar tipo de tratamiento y Talla / Gramaje a cada lote
     lotesMap.forEach((l, loteId) => {
         const trat = tratamientoPorLote.get(loteId);
         if (trat) {
             l.Tipo_Tratamiento = trat.tratamientoGlobal;
             l.Tipo_Cosecha_Codigo = trat.codigo;
+        }
+
+        const gAcc = gramajePorLote.get(loteId);
+        if (gAcc && gAcc.count > 0) {
+            l.Gramaje_Prom = gAcc.sum / gAcc.count;
+        }
+
+        const tMap = tallasPorLote.get(loteId);
+        if (tMap && tMap.size > 0) {
+            const ordenadas = Array.from(tMap.entries())
+                .sort((a, b) => b[1] - a[1])
+                .map(([t]) => t);
+            l.Talla_Display = ordenadas.slice(0, 3).join(', ');
+        } else if (l.Gramaje_Prom > 0) {
+            l.Talla_Display = `${l.Gramaje_Prom.toFixed(1)} g`;
+        } else {
+            l.Talla_Display = '-';
         }
     });
 
@@ -586,30 +647,32 @@ export function consolidarDatos(datasets) {
         l.Sabores.cf = acc.cf / acc.lbs;
     });
 
-    // 5. Acumular Calidad Física (Metabisulfito)
+    // 5. Acumular Calidad Física (Metabisulfito) con normalización estricta [0-100%] por fila
     const calAcum = new Map();
     metRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['Lote', 'lote']));
         if (!loteId || !lotesMap.has(loteId)) return;
 
-        const lbs = parseNum(getVal(row, ['Libras recibidas']), decMet) || 1;
-        const fresco = parseNum(getVal(row, ['E. fresco y sano (%)', 'E. fresco y sano']), decMet);
-        const meta = parseNum(getVal(row, ['Porcentaje de metabisulfito (%)', 'Porcentaje de metabisulfito']), decMet);
-        const flacido = parseNum(getVal(row, ['E. flacido (%)', 'E. flacido']), decMet);
-        const cabFloja = parseNum(getVal(row, ['E. cabeza floja (%)', 'E. cabeza floja']), decMet);
-        const cabDesp = parseNum(getVal(row, ['E. cabeza desprendida (%)', 'E. cabeza desprendida', 'E. cabeza descolgada (%)', 'E. cabeza descolgada']), decMet);
-        const melanosis = parseNum(getVal(row, ['E. melanosis (%)', 'E. melanosis']), decMet);
-        const manchaLeve = parseNum(getVal(row, ['E. mancha leve (%)', 'E. mancha leve']), decMet);
-        const manchaFuerte = parseNum(getVal(row, ['E. mancha fuerte (%)', 'E. mancha fuerte']), decMet);
-        const hongoLeve = parseNum(getVal(row, ['E. hongo/bacteria leve (%)', 'E. hongo/bacteria leve']), decMet);
-        const hepato = parseNum(getVal(row, [
+        const lbsRaw = parseNum(getVal(row, ['Libras recibidas']), decMet);
+        const lbs = lbsRaw > 0 ? lbsRaw : 1;
+
+        const fresco = normalizarPct0a100(getVal(row, ['E. fresco y sano (%)', 'E. fresco y sano']), decMet);
+        const meta = normalizarPct0a100(getVal(row, ['Porcentaje de metabisulfito (%)', 'Porcentaje de metabisulfito']), decMet);
+        const flacido = normalizarPct0a100(getVal(row, ['E. flacido (%)', 'E. flacido']), decMet);
+        const cabFloja = normalizarPct0a100(getVal(row, ['E. cabeza floja (%)', 'E. cabeza floja']), decMet);
+        const cabDesp = normalizarPct0a100(getVal(row, ['E. cabeza desprendida (%)', 'E. cabeza desprendida', 'E. cabeza descolgada (%)', 'E. cabeza descolgada']), decMet);
+        const melanosis = normalizarPct0a100(getVal(row, ['E. melanosis (%)', 'E. melanosis']), decMet);
+        const manchaLeve = normalizarPct0a100(getVal(row, ['E. mancha leve (%)', 'E. mancha leve']), decMet);
+        const manchaFuerte = normalizarPct0a100(getVal(row, ['E. mancha fuerte (%)', 'E. mancha fuerte']), decMet);
+        const hongoLeve = normalizarPct0a100(getVal(row, ['E. hongo/bacteria leve (%)', 'E. hongo/bacteria leve']), decMet);
+        const hepato = normalizarPct0a100(getVal(row, [
             'E. hepato páncreas reventado (%)',
             'E. hepato páncreas reventado',
             'E. hepato pancreas reventado (%)',
             'E. hepato pancreas reventado'
         ]), decMet);
-        const cabNaranja = parseNum(getVal(row, ['E. cabeza naranja (%)', 'E. cabeza naranja']), decMet);
-        const mudado = parseNum(getVal(row, ['E. mudado (%)', 'E. mudado']), decMet);
+        const cabNaranja = normalizarPct0a100(getVal(row, ['E. cabeza naranja (%)', 'E. cabeza naranja']), decMet);
+        const mudado = normalizarPct0a100(getVal(row, ['E. mudado (%)', 'E. mudado']), decMet);
 
         if (!calAcum.has(loteId)) {
             calAcum.set(loteId, {
@@ -638,18 +701,18 @@ export function consolidarDatos(datasets) {
         const l = lotesMap.get(loteId);
         if (!l || acc.lbs <= 0) return;
         l.Calidad.lbs_muestra = acc.lbs;
-        l.Calidad.fresco_sano_pond = acc.fresco / acc.lbs;
-        l.Calidad.metabisulfito_pond = acc.meta / acc.lbs;
-        l.Calidad.flacido_pond = acc.flacido / acc.lbs;
-        l.Calidad.cab_floja_pond = acc.cabFloja / acc.lbs;
-        l.Calidad.cab_desprendida_pond = acc.cabDesp / acc.lbs;
-        l.Calidad.melanosis_pond = acc.melanosis / acc.lbs;
-        l.Calidad.mancha_leve_pond = acc.manchaLeve / acc.lbs;
-        l.Calidad.mancha_fuerte_pond = acc.manchaFuerte / acc.lbs;
-        l.Calidad.hongo_leve_pond = acc.hongoLeve / acc.lbs;
-        l.Calidad.hepatopancreas_pond = acc.hepato / acc.lbs;
-        l.Calidad.cabeza_naranja_pond = acc.cabNaranja / acc.lbs;
-        l.Calidad.mudado_pond = acc.mudado / acc.lbs;
+        l.Calidad.fresco_sano_pond = Math.min(100, acc.fresco / acc.lbs);
+        l.Calidad.metabisulfito_pond = Math.min(100, acc.meta / acc.lbs);
+        l.Calidad.flacido_pond = Math.min(100, acc.flacido / acc.lbs);
+        l.Calidad.cab_floja_pond = Math.min(100, acc.cabFloja / acc.lbs);
+        l.Calidad.cab_desprendida_pond = Math.min(100, acc.cabDesp / acc.lbs);
+        l.Calidad.melanosis_pond = Math.min(100, acc.melanosis / acc.lbs);
+        l.Calidad.mancha_leve_pond = Math.min(100, acc.manchaLeve / acc.lbs);
+        l.Calidad.mancha_fuerte_pond = Math.min(100, acc.manchaFuerte / acc.lbs);
+        l.Calidad.hongo_leve_pond = Math.min(100, acc.hongoLeve / acc.lbs);
+        l.Calidad.hepatopancreas_pond = Math.min(100, acc.hepato / acc.lbs);
+        l.Calidad.cabeza_naranja_pond = Math.min(100, acc.cabNaranja / acc.lbs);
+        l.Calidad.mudado_pond = Math.min(100, acc.mudado / acc.lbs);
     });
 
     // 6. Incorporar Branquias Oscuras (individual y unificada)
@@ -728,7 +791,7 @@ export function consolidarDatos(datasets) {
         return loteFinal;
     });
 
-    // 8. Procesar Recepción / Tiempos FIFO para Página 3 (desdoblando lotes fraccionados por convoy/llegada)
+    // 8. Procesar Recepción / Tiempos FIFO para Página 3
     const filasPorLote = new Map();
     recRows.forEach((row) => {
         const loteId = cleanLoteKey(getVal(row, ['LOTE', 'Lote']));
