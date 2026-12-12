@@ -1,12 +1,5 @@
 /**
  * Página 1: Resumen Ejecutivo y Rendimiento Industrial
- * - KPIs ejecutivos (Libras recibidas, procesadas, rendimiento %, valor liquidado,
- *   lotes clase D y lotes con combustible)
- * - Gráfica de cascada Flujo de Pérdida de Valor (Recibido sin porcentaje + Basura, Rechazo/Cola, Merma/Dif., Procesado)
- * - Gráfica de Distribución de Clases (A, B, C, D) con filtro interactivo por barra
- * - Ranking de Camaroneras / Proveedores con semáforo de calidad y selección interactiva
- * - Matriz Organoléptica por Lote con Talla/Gramaje, % Fresco y Sano, Muda %, Atq. Bact. %, Brq. Osc,
- *   búsqueda, filtro por clase y exportación CSV completa
  */
 
 import { calcularRendimientoYDistribucion } from '../agregaciones/rendimiento.js';
@@ -21,8 +14,28 @@ import {
 import { formatearLibras, formatearPorcentaje, formatearMoneda } from '../util/numeros.js';
 import { escapeHtml } from '../util/texto.js';
 
-export function renderPagina1(container, ctx) {
-    const { lotesFiltrados, estado, actualizarEstado } = ctx;
+function normalizarContextoPagina(arg1, arg2, arg3) {
+    if (Array.isArray(arg1)) {
+        return {
+            lotesFiltrados: arg1,
+            estado: arg2 || {},
+            actualizarEstado: typeof arg3 === 'function' ? arg3 : () => {}
+        };
+    }
+    const ctx = arg1 || {};
+    const lotes = ctx.lotesFiltrados || ctx.lotes || ctx.datosFiltrados || ctx.consolidado || [];
+    const estado = ctx.estado || ctx.filtros || {};
+    const actualizarEstado = typeof ctx.actualizarEstado === 'function'
+        ? ctx.actualizarEstado
+        : (typeof ctx.onStateChange === 'function'
+            ? ctx.onStateChange
+            : (typeof arg2 === 'function' ? arg2 : () => {}));
+
+    return { lotesFiltrados: lotes, estado, actualizarEstado };
+}
+
+export function renderPagina1(container, arg1, arg2, arg3) {
+    const { lotesFiltrados, estado, actualizarEstado } = normalizarContextoPagina(arg1, arg2, arg3);
 
     const kpis = calcularRendimientoYDistribucion(lotesFiltrados);
     const lotesClaseD = lotesFiltrados.filter((l) => l.Clasificacion_Final === 'D').length;
