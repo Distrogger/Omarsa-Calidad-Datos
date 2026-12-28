@@ -12,12 +12,17 @@ function formatPct(val, dec = 1) {
 }
 
 const RANGOS_PPM = [
-    { id: '0-40',    label: '0 - 40',    min: 0,        max: 40,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '40-60',   label: '40 - 60',   min: 40,       max: 60,       color: '#16a34a', tipo: 'OPTIMO' },
-    { id: '60-80',   label: '60 - 80',   min: 60,       max: 80.0001,  color: '#f59e0b', tipo: 'OBJETIVO' },
-    { id: '80-100',  label: '80 - 100',  min: 80.0001,  max: 100,      color: '#dc2626', tipo: 'ALTO' },
-    { id: '100-120', label: '100 - 120', min: 100,      max: 120,      color: '#dc2626', tipo: 'ALTO' },
-    { id: '>120',    label: '> 120',     min: 120,      max: Infinity, color: '#991b1b', tipo: 'ALTO' }
+    { id: '0-19',    label: '0 - 19',    min: 0,        max: 20,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '20-29',   label: '20 - 29',   min: 20,       max: 30,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '30-39',   label: '30 - 39',   min: 30,       max: 40,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '40-49',   label: '40 - 49',   min: 40,       max: 50,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '50-59',   label: '50 - 59',   min: 50,       max: 60,       color: '#16a34a', tipo: 'OPTIMO' },
+    { id: '60-69',   label: '60 - 69',   min: 60,       max: 70,       color: '#f59e0b', tipo: 'OBJETIVO' },
+    { id: '70-79',   label: '70 - 79',   min: 70,       max: 80,       color: '#f59e0b', tipo: 'OBJETIVO' },
+    { id: '80-89',   label: '80 - 89',   min: 80,       max: 90,       color: '#dc2626', tipo: 'ALTO' },
+    { id: '90-99',   label: '90 - 99',   min: 90,       max: 100,      color: '#dc2626', tipo: 'ALTO' },
+    { id: '100-120', label: '100 - 120', min: 100,      max: 120.0001, color: '#dc2626', tipo: 'ALTO' },
+    { id: '>120',    label: '> 120',     min: 120.0001, max: Infinity, color: '#991b1b', tipo: 'ALTO' }
 ];
 
 let chartsP4 = {};
@@ -263,7 +268,7 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
     const avgPlanta = arrPlanta.length ? (arrPlanta.reduce((a, b) => a + b, 0) / arrPlanta.length) : 0;
     const avgFinca = arrFinca.length ? (arrFinca.reduce((a, b) => a + b, 0) / arrFinca.length) : 0;
 
-    const enRango60_80 = total > 0 ? datosParaKPIs.filter((d) => d.rangoId === '60-80').length : 0;
+    const enRango60_80 = total > 0 ? datosParaKPIs.filter((d) => d.rangoTipo === 'OBJETIVO').length : 0;
     const pctRango60_80 = total > 0 ? (enRango60_80 / total) * 100 : 0;
 
     const alertas = total > 0 ? datosParaKPIs.filter((d) => d.resultado > threshold).length : 0;
@@ -500,17 +505,17 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                     </div>
                 </div>
 
-                <div class="p4-chart-card p4-col-6">
+<div class="p4-chart-card p4-col-12">
                     <div class="p4-chart-header">
                         <h3>Incidencia Porcentual de Residuales por Rango (PPM)</h3>
                         <span class="p4-chart-hint">Clic en barra para filtrar por rango</span>
                     </div>
                     <div class="p4-range-legend">
                         <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#16a34a;"></span> Óptimo (&lt; 60 ppm)</span>
-                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#f59e0b;"></span> Objetivo (60–80 ppm)</span>
-                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#dc2626;"></span> Fuera Óptimo (&gt; 80 ppm)</span>
+                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#f59e0b;"></span> Objetivo (60–79 ppm)</span>
+                        <span class="p4-legend-item"><span class="p4-legend-dot" style="background:#dc2626;"></span> Fuera Óptimo (&gt; 79 ppm)</span>
                     </div>
-                    <div class="p4-chart-container" style="height: 254px;">
+                    <div class="p4-chart-container tall">
                         <canvas id="p4-chartRangosPPM"></canvas>
                     </div>
                 </div>
@@ -1002,8 +1007,9 @@ function renderizarGraficasPagina4(baseRecords, datosFiltrados, p4, threshold, l
     });
 
     const rangoBorderColors = conteosPorRango.map((r) => {
-        if (r.id === '60-80') return '#b45309';
-        return r.id === p4.filtroGrupo.rangoId ? '#0f172a' : 'transparent';
+        if (r.id === p4.filtroGrupo.rangoId) return '#0f172a';
+        if (r.tipo === 'OBJETIVO') return '#b45309';
+        return 'transparent';
     });
 
     renderChartP4(document.getElementById('p4-chartRangosPPM'), 'rangos', {
