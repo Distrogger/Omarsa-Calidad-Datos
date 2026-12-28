@@ -495,12 +495,12 @@ export function renderPagina4(containerEl, filtrados, estado, onActualizarEstado
                     </div>
                 </div>
 
-                <div class="p4-chart-card p4-col-6">
+                <div class="p4-chart-card p4-col-12">
                     <div class="p4-chart-header">
                         <h3>Dispersión: Gramaje vs. Resultado Residual</h3>
                         <span class="p4-chart-hint">Clic en punto para resaltar muestra/lote</span>
                     </div>
-                    <div class="p4-chart-container">
+                    <div class="p4-chart-container tall">
                         <canvas id="p4-chartScatter"></canvas>
                     </div>
                 </div>
