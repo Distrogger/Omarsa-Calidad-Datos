@@ -120,10 +120,23 @@ export function renderPagina2(container, ...args) {
             </div>
 
             <!-- Gráficas Sensoriales -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm lg:col-span-2">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-sm font-bold text-slate-800">Tendencia Diaria de Defectos</h3>
+                        <select id="p2-select-tendencia" class="px-2 py-0.5 text-[11px] border border-slate-300 rounded bg-white">
+                            <option value="atipicos" ${modoTendencia === 'atipicos' ? 'selected' : ''}>Todos los defectos</option>
+                            <option value="combustible" ${modoTendencia === 'combustible' ? 'selected' : ''}>Solo Combustible</option>
+                        </select>
+                    </div>
+                    <div class="h-80 relative">
+                        <canvas id="p2-chart-tendencia"></canvas>
+                    </div>
+                </div>
+
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                     <h3 class="text-sm font-bold text-slate-800 mb-2">Composición Sensorial Global (Entero)</h3>
-                    <div class="h-64 relative">
+                    <div class="h-72 relative">
                         <canvas id="p2-chart-dona"></canvas>
                     </div>
                 </div>
@@ -137,21 +150,8 @@ export function renderPagina2(container, ...args) {
                             </button>
                         ` : '<span class="text-[11px] text-slate-500">Clic para filtrar</span>'}
                     </div>
-                    <div class="h-64 relative">
+                    <div class="h-72 relative">
                         <canvas id="p2-chart-top-comb"></canvas>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-                    <div class="flex items-center justify-between mb-2">
-                        <h3 class="text-sm font-bold text-slate-800">Tendencia Diaria de Defectos</h3>
-                        <select id="p2-select-tendencia" class="px-2 py-0.5 text-[11px] border border-slate-300 rounded bg-white">
-                            <option value="atipicos" ${modoTendencia === 'atipicos' ? 'selected' : ''}>Todos los defectos</option>
-                            <option value="combustible" ${modoTendencia === 'combustible' ? 'selected' : ''}>Solo Combustible</option>
-                        </select>
-                    </div>
-                    <div class="h-64 relative">
-                        <canvas id="p2-chart-tendencia"></canvas>
                     </div>
                 </div>
             </div>
